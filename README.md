@@ -1,25 +1,35 @@
-<img src="assets/avatar.png" width="96" alt="">
+<div align="center">
+
+<img src="assets/logo.svg" width="140" alt="">
 
 # reel2repo
 
-[![Tests](https://img.shields.io/github/actions/workflow/status/raresh2306/reel2repo/tests.yml?branch=main&label=tests&logo=github)](https://github.com/raresh2306/reel2repo/actions/workflows/tests.yml)
-[![Node.js 22.20+](https://img.shields.io/badge/node-22.20%2B-5FA04E?logo=nodedotjs&logoColor=white)](https://nodejs.org)
-[![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?logo=typescript&logoColor=white)](tsconfig.json)
-[![Claude Code skills](https://img.shields.io/badge/Claude_Code-skills-D97757?logo=claude&logoColor=white)](https://code.claude.com/docs/en/skills)
-[![Instagram @reel2repo](https://img.shields.io/badge/Instagram-@reel2repo-E4405F?logo=instagram&logoColor=white)](https://www.instagram.com/reel2repo)
-[![License: MIT](https://img.shields.io/badge/license-MIT-C9F24E)](LICENSE)
+**You saved 200 AI reels. You opened 0.**<br>Send the reel to your own Instagram bot. Get the GitHub repos behind it.
 
-Share an Instagram reel or post like "5 repos you need" with your own bot. It replies with the real GitHub repos behind it, and you can install a skill or start a Claude Code chat from the DM.
+<p>
+  <a href="https://github.com/raresh2306/reel2repo/actions/workflows/tests.yml"><img src="https://img.shields.io/github/actions/workflow/status/raresh2306/reel2repo/tests.yml?branch=main&amp;label=tests&amp;logo=github" alt="Tests"></a>
+  <a href="https://nodejs.org"><img src="https://img.shields.io/badge/node-22.20%2B-5FA04E?logo=nodedotjs&amp;logoColor=white" alt="Node.js 22.20+"></a>
+  <a href="tsconfig.json"><img src="https://img.shields.io/badge/TypeScript-3178C6?logo=typescript&amp;logoColor=white" alt="TypeScript"></a>
+  <a href="https://code.claude.com/docs/en/skills"><img src="https://img.shields.io/badge/Claude_Code-skills-D97757?logo=claude&amp;logoColor=white" alt="Claude Code skills"></a>
+  <a href="https://www.instagram.com/reel2repo"><img src="https://img.shields.io/badge/Instagram-@reel2repo-E4405F?logo=instagram&amp;logoColor=white" alt="Instagram @reel2repo"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-C9F24E" alt="License: MIT"></a>
+</p>
 
-```
-You:  [share a reel]
-Bot:  Found 1 repo:
-      1. owner/skill-a · skill · 4.2k★ · updated 3 days ago
-      ⚠ contains executable scripts
-      Reply: install 1 · chat 1 · details 1
-You:  install 1
-Bot:  ✓ Installed skill-a (commit 9f31c2e) for Claude Code.
-```
+[What it finds](#what-it-can-find) · [Setup](#setup) · [Commands](#commands) · [Friends](#friends) · [Security](#security-and-privacy)
+
+<br>
+
+<img src="assets/demo.gif" width="480" alt="Demo chat: a reel is sent to the bot, which replies with two repos and warns that one has few stars and contains executable scripts. After the reply 'install 1', the skill is installed for Claude Code.">
+
+<sub>Example conversation with made-up repos.</sub>
+
+</div>
+
+## How it works
+
+| 1. Share | 2. Check | 3. Reply |
+|---|---|---|
+| Send a reel or post like "5 repos you need" to your bot in a DM. | It finds the repos, checks them on GitHub and points out warning signs. | `install 1` adds the skill, `chat 1` opens a Claude Code chat, `details 1` tells you more. |
 
 You run it on your own computer with your own Instagram account and keys. It answers only you and the friends you invite; anyone else gets one automatic reply with a link to this repo.
 
@@ -83,7 +93,8 @@ You can let up to 10 friends use your bot without a setup of their own.
 
 Friends can never install or open anything on your computer. `install 1` sends them a command to run on their own, or installs directly on a computer they connected. Each friend can send 15 posts a day, 40 for all friends together. Set `GITHUB_TOKEN` before you invite anyone, because the default GitHub limit is shared.
 
-### Installing on a friend's computer
+<details>
+<summary><b>Installing on a friend's computer</b></summary>
 
 After `connect`, the friend runs the command they receive and keeps the window open. They need Node.js 22.20 or newer, Git and Claude Code. To start it again later, without a new code:
 
@@ -96,6 +107,8 @@ npx --yes github:raresh2306/reel2repo
 - An install that isn't picked up within ten minutes is cancelled.
 - **Whoever controls your bot can ask connected computers to install skills.** With `--ask` at the end, the program asks for approval each time.
 - If you don't use Tailscale Funnel, set `PUBLIC_URL` to your bot's public HTTPS address.
+
+</details>
 
 You can read your friends' messages in the bot's Instagram account, and the bot tells them so. See [PRIVACY.md](PRIVACY.md). Meta delivered messages from an account without an app role in our test, but its documentation doesn't promise this.
 
@@ -125,4 +138,8 @@ Replies are in Romanian by default. Set `BOT_LANG=en` for English.
 
 [reel2skill](https://github.com/lorenzomorselli2009-sudo/reel2skill) is a related project that analyses the videos themselves from the command line.
 
-MIT licensed. Not affiliated with Instagram, Meta, GitHub, Google, Anthropic or OpenAI.
+---
+
+<div align="center">
+<sub><a href="LICENSE">MIT licensed</a>. Not affiliated with Instagram, Meta, GitHub, Google, Anthropic or OpenAI.</sub>
+</div>

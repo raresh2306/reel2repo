@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 1080" role="img" aria-label="reel2repo logo">
+  <style>
+    .line { stroke-dasharray: 100; animation: draw 6s ease-in-out infinite; }
+    .node { transform-box: fill-box; transform-origin: center; animation: pop 6s ease-in-out infinite; }
+    .b { animation-delay: .25s; }
+    .c { animation-delay: .5s; }
+    @keyframes draw { 0% { stroke-dashoffset: 100; } 22%, 92% { stroke-dashoffset: 0; } 100% { stroke-dashoffset: -100; } }
+    @keyframes pop { 0%, 100% { transform: scale(.7); } 14% { transform: scale(1.14); } 20%, 90% { transform: scale(1); } }
+    @media (prefers-reduced-motion: reduce) { .line, .node { animation: none; } }
+  </style>
+  <rect width="1080" height="1080" rx="240" fill="#C9F24E"/>
+  <path class="line" pathLength="100" d="M360 298V782L780 540Z" fill="none" stroke="#14201B" stroke-width="66" stroke-linejoin="round"/>
+  <g fill="#C9F24E" stroke="#14201B" stroke-width="56">
+    <circle class="node" cx="360" cy="298" r="68"/>
+    <circle class="node b" cx="360" cy="782" r="68"/>
+  </g>
+  <circle class="node c" cx="780" cy="540" r="100" fill="#14201B"/>
+</svg>
