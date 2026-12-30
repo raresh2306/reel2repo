@@ -19,9 +19,10 @@
 
 <br>
 
-<img src="assets/demo.gif" width="480" alt="Demo chat: a reel is sent to the bot, which replies with two repos and warns that one has few stars and contains executable scripts. After the reply 'install 1', the skill is installed for Claude Code.">
+<img src="assets/demo.gif" width="49%" alt="Demo chat: a reel is sent to the bot, which replies with two repos and warns that one has few stars and contains executable scripts. After the reply 'install 1', the skill is installed for Claude Code.">
+<img src="assets/cat.gif" width="49%" alt="A cat hacking on a laptop">
 
-<sub>Example conversation with made-up repos.</sub>
+<sub>Left: an example conversation with made-up repos. Right: the bot at work. GIF by PERFECTL00P.</sub>
 
 </div>
 
