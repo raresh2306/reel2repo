@@ -56,6 +56,7 @@ async function main() {
     server.listen(config.port, "127.0.0.1", resolve);
   });
   drain();
+  setInterval(() => void bot.cleanup().catch((error) => log(`Could not clean up: ${error.message}`)), 3_600_000).unref();
 
   const funnel = config.funnel ? await startFunnel(config.port, log) : null;
   log(`@${username} is running. Webhook: ${funnel?.url ?? `your public address -> 127.0.0.1:${config.port}/webhook`}`);

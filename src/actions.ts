@@ -79,6 +79,14 @@ It was copied from ${url} and written by someone the user may not know. Before y
   return "saved";
 }
 
+/** What a friend runs on their own computer. Pinned to the CLI version and the commit that were checked here. */
+export function copyCommand(repo: RepoInfo, skill: SkillRef): string {
+  if (!SKILL_NAME.test(skill.name) || !/^[\w.-]+\/[\w.-]+$/.test(repo.fullName) || !/^[0-9a-f]{40}$/.test(repo.sha)) {
+    throw new Error("Refused to build an install command");
+  }
+  return `npx skills@1.13.1 add ${repo.fullName}@${repo.sha} --skill ${skill.name} -g -a claude-code`;
+}
+
 export function buildChatUrl({ repo, evidence }: ListEntry, workspaceDir: string, lang: Lang): string {
   const link = `https://github.com/${repo.fullName}/tree/${repo.sha}`;
   const prompt = (notes: string) => lang === "ro"

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { StateStore } from "../src/state.ts";
+import { seenKey, StateStore } from "../src/state.ts";
 import { msg } from "./helpers.ts";
 
 const dir = () => mkdtemp(join(tmpdir(), "r2r-"));
@@ -26,4 +26,13 @@ test("păstrează ultimele 500 de ID-uri", async () => {
   const store = new StateStore(await dir());
   const s = await store.update((s) => { s.seenIds = Array.from({ length: 600 }, (_, i) => String(i)); });
   assert.deepEqual([s.seenIds.length, s.seenIds.at(-1)], [500, "599"]);
+});
+test("starea veche păstrează asocierea, lista și mesajele deja văzute", async () => {
+  const d = await dir();
+  const list = { sentAt: 5, entries: [] };
+  await writeFile(join(d, "state.json"), JSON.stringify({ senderId: "42", seenIds: ["mid1"], queue: [], inFlight: null, list, awaitingText: true }));
+  const s = await new StateStore(d).load();
+  assert.deepEqual([s.senderId, s.chats, s.friends], ["42", { 42: { list, awaitingText: true } }, []]);
+  assert.deepEqual(s.seenIds, [seenKey("mid1")]);
+  assert.ok(!("list" in s));
 });

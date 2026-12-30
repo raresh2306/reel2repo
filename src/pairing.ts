@@ -1,5 +1,11 @@
 import { randomInt } from "node:crypto";
 
+/** For friends. Letters and digits that are easy to mix up are left out. */
+export function inviteCode(): string {
+  const alphabet = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
+  return Array.from({ length: 8 }, () => alphabet[randomInt(alphabet.length)]).join("");
+}
+
 const LIFETIME = 10 * 60_000;
 const MAX_WRONG = 5;
 

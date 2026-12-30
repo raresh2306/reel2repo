@@ -14,7 +14,7 @@ You:  install 1
 Bot:  ✓ Installed skill-a (commit 9f31c2e) for Claude Code.
 ```
 
-You run it on your own computer with your own Instagram account and keys. It answers only you.
+You run it on your own computer with your own Instagram account and keys. It answers only you and the friends you invite.
 
 ## What it can find
 
@@ -61,18 +61,33 @@ The bot then starts at every sign-in without a window, and again within about tw
 | `save 1` | `salvează 1` | Save a prompt from a Google Docs document as a Claude Code skill |
 | `help` | `ajutor` | |
 
+## Friends
+
+You can let up to 10 friends use your bot without a setup of their own.
+
+| English | Romanian | |
+|---|---|---|
+| `invite Ana` | `invită Ana` | Get a one-time code that Ana sends to the bot within 24 hours |
+| `friends` | `prieteni` | List your friends |
+| `remove 1` | `scoate 1` | End their access and delete their data |
+| `delete my data` | `șterge datele mele` | For friends: delete their data and leave |
+
+Friends can never install or open anything on your computer. `install 1` sends them a command to run on their own. Each friend can send 15 posts a day, 40 for all friends together. Set `GITHUB_TOKEN` before you invite anyone, because the default GitHub limit is shared.
+
+You can read your friends' messages in the bot's Instagram account, and the bot tells them so. See [PRIVACY.md](PRIVACY.md). Meta delivered messages from an account without an app role in our test, but its documentation doesn't promise this.
+
 Replies are in Romanian by default. Set `BOT_LANG=en` for English.
 
 ## Security and privacy
 
 - Skills are instructions and code from strangers. The warning signs are simple checks, **not an audit**. Read a skill before you install it.
-- Nothing is installed without your command. The bot installs the exact commit it listed and never replaces an existing skill.
+- Nothing is installed on your computer without your own command. The bot installs the exact commit it listed and never replaces an existing skill.
 - Saved prompts are text from strangers. They start only when you type their `/name`, and never replace an existing skill.
-- The bot opens links only when you paste them, over HTTPS and never on your local network. On sites other than Google Docs it only follows redirects.
+- The bot opens links only when you or a friend paste them, over HTTPS and never on your local network. On sites other than Google Docs it only follows redirects.
 - The `skills` CLI runs with telemetry off, which also turns off its online security lookup.
 - Funnel makes the webhook port public while the bot runs. The bot accepts only messages signed by Meta.
 - With Gemini enabled, captions without GitHub links and your follow-up texts go to Google. On the free tier, Google may use them to improve its products.
-- Messages waiting to be handled and the latest list are stored unencrypted in `data/`.
+- Messages waiting to be handled and each person's latest list are stored unencrypted in `data/`. Lists are deleted after 24 hours.
 
 ## Limits
 

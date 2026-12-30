@@ -21,7 +21,7 @@ beforeEach(async () => {
   saved = []; doc = { title: "Skill Factory", name: "skill-factory", url: "https://docs.google.com/document/d/x", text: "Skill Factory\nPaste this", links: "" };
   store = new StateStore(await mkdtemp(join(tmpdir(), "r2r-")));
   await store.update((s) => { s.senderId = "42"; });
-  sent = []; installs = []; chats = []; analyses = []; suggestions = []; clock = 1_000_000;
+  sent = []; installs = []; chats = []; analyses = []; suggestions = []; clock = Date.parse("2026-12-30");
   extraction = { items: [], searchQuery: null };
   candidates = [found()];
   deps = {
@@ -243,4 +243,18 @@ test("prompt deja existent: nu îl suprascrie", async () => {
   deps.save = async () => "exists";
   await say(msg("https://x.com/doc")); await say(msg("salvează 1"));
   assert.match(last(), /există deja/);
+});
+test("alt cont: doar o notă în log pe minut, fără date sau răspuns", async () => {
+  const logs: string[] = [];
+  let now = 0;
+  bot = new Bot({ ...deps, log: (m) => logs.push(m), now: () => new Date(now) });
+  await bot.receive([msg("text privat", { fromId: "99887766" }), msg("inca unul", { fromId: "99887766" })]);
+  await bot.receive([msg("text privat", { fromId: "99887766" })]);
+  assert.deepEqual(logs, ["Ignored a message from another account."]);
+  now = 60_000;
+  await bot.receive([msg("text privat", { fromId: "99887766" })]);
+  assert.equal(logs.length, 2);
+  await say(msg("ajutor"));
+  assert.equal(logs.length, 2);
+  assert.equal(sent.length, 1);
 });

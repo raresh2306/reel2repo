@@ -1,4 +1,4 @@
-import type { Candidate, Lang, ListEntry, Prompt, RepoInfo, Risk } from "./types.ts";
+import type { Candidate, Friend, Lang, ListEntry, Prompt, RepoInfo, Risk } from "./types.ts";
 import { isSuspicious } from "./github.ts";
 
 type Texts = {
@@ -27,6 +27,21 @@ type Texts = {
   promptSuspicious: string;
   replySave: (label: string, name: string) => string;
   saved: (name: string) => string;
+  replyFriend: (label: string) => string;
+  promptFriend: string;
+  copy: (skill: string, command: string) => string;
+  noSkillFriend: (repo: string) => string;
+  ownerOnly: string;
+  helpFriend: string;
+  welcome: string;
+  limit: string;
+  forgotten: string;
+  invited: (name: string, code: string) => string;
+  friendsFull: string;
+  noFriends: string;
+  friends: string;
+  removed: (name: string) => string;
+  unknownFriend: (number: number) => string;
   noList: string;
   oldList: string;
   unknownLabel: (label: string) => string;
@@ -44,9 +59,11 @@ type Texts = {
   evidence: string;
 };
 
+const PRIVACY = "https://github.com/raresh2306/reel2repo/blob/main/PRIVACY.md";
+
 export const texts: Record<Lang, Texts> = {
   ro: {
-    help: "Dă-mi share la un reel sau la o postare, ori lipește un link GitHub sau Google Docs.\n\nComenzi:\ninstalează 1\nchat 1\ndetalii 1\nconfirm 1a (pentru presupuneri)\nsalvează 1 (pentru prompturi)",
+    help: "Dă-mi share la un reel sau la o postare, ori lipește un link GitHub sau Google Docs.\n\nComenzi:\ninstalează 1\nchat 1\ndetalii 1\nconfirm 1a (pentru presupuneri)\nsalvează 1 (pentru prompturi)\n\nPentru prieteni:\ninvită Ana\nprieteni\nscoate 1",
     found: (n) => (n === 1 ? "Am găsit 1 repo:" : `Am găsit ${n} repo-uri:`),
     notOnGitHub: (name) => `✗ ${name}: negăsit pe GitHub`,
     notChecked: (name) => `✗ ${name}: nu l-am putut verifica acum`,
@@ -79,6 +96,21 @@ export const texts: Record<Lang, Texts> = {
     promptSuspicious: "conține instrucțiuni suspecte",
     replySave: (l, n) => `salvează ${l} → /${n}`,
     saved: (n) => `✓ Salvat în Claude Code. Pornește doar când scrii /${n}. Citește-l înainte, e text de pe internet.`,
+    replyFriend: (l) => `Răspunde: instalează ${l} · detalii ${l}`,
+    promptFriend: "Documentul nu are repo-uri GitHub. Dacă e un prompt, îl poți copia de acolo:",
+    copy: (s, c) => `Ca să instalezi ${s}, rulează pe PC-ul tău, într-un terminal:\n\n${c}\n\nAi nevoie de Node.js și Git. Dacă ai deja un skill numit ${s}, poate fi înlocuit.`,
+    noSkillFriend: (r) => `${r} nu este un skill, deci nu am o comandă de instalare. Urmează instrucțiunile de pe pagina lui.`,
+    ownerOnly: "Comanda asta merge doar pentru cine rulează botul pe propriul PC.",
+    helpFriend: "Dă-mi share la un reel sau la o postare, ori lipește un link GitHub sau Google Docs.\n\nComenzi:\ninstalează 1 (primești comanda de rulat la tine)\ndetalii 1\nconfirm 1a (pentru presupuneri)\nșterge datele mele",
+    welcome: `Bun venit! Dă-mi share la un reel despre tool-uri și îți trimit repo-urile GitHub din spatele lui.\n\nDe știut:\n- Cine administrează botul poate citi această conversație.\n- Păstrez ID-ul contului tău, numele din invitație, ultima listă (24 de ore) și câte postări ai trimis azi.\n- Descrierile fără linkuri GitHub pot ajunge la Google Gemini.\n- Scrie „șterge datele mele” ca să șterg tot și să ieși.\n\n${PRIVACY}\n\nPentru comenzi scrie: ajutor`,
+    limit: "Gata pentru azi, am ajuns la limita de postări. Se resetează la miezul nopții.",
+    forgotten: "Am șters tot ce păstram despre tine și nu îți mai răspund. Conversația rămâne în Instagram; o poți șterge de acolo. Ca să revii, ai nevoie de altă invitație.",
+    invited: (n, c) => `Codul pentru ${n}: ${c}\n\nTrebuie să mi-l trimită în DM în următoarele 24 de ore. Merge o singură dată.`,
+    friendsFull: "Ai ajuns la 10 prieteni, cu tot cu invitațiile nefolosite. Scoate pe cineva sau așteaptă să expire o invitație.",
+    noFriends: "Nu ai invitat încă pe nimeni. Scrie, de exemplu: invită Ana",
+    friends: "Prieteni:",
+    removed: (n) => `Gata, ${n} nu mai are acces, iar datele au fost șterse.`,
+    unknownFriend: (n) => `Nu există numărul ${n}. Vezi lista cu: prieteni`,
     noList: "Nu am o listă activă. Dă-mi întâi share la o postare.",
     oldList: "Comanda a fost trimisă înainte de ultima listă, așa că nu am executat-o. Verifică lista și trimite din nou.",
     unknownLabel: (l) => `Nu există ${l} în ultima listă.`,
@@ -96,7 +128,7 @@ export const texts: Record<Lang, Texts> = {
     evidence: "Din postare",
   },
   en: {
-    help: "Share a reel or post with me, or paste a GitHub or Google Docs link.\n\nCommands:\ninstall 1\nchat 1\ndetails 1\nconfirm 1a (for guesses)\nsave 1 (for prompts)",
+    help: "Share a reel or post with me, or paste a GitHub or Google Docs link.\n\nCommands:\ninstall 1\nchat 1\ndetails 1\nconfirm 1a (for guesses)\nsave 1 (for prompts)\n\nFor friends:\ninvite Ana\nfriends\nremove 1",
     found: (n) => (n === 1 ? "Found 1 repo:" : `Found ${n} repos:`),
     notOnGitHub: (name) => `✗ ${name}: not found on GitHub`,
     notChecked: (name) => `✗ ${name}: I could not check it now`,
@@ -129,6 +161,21 @@ export const texts: Record<Lang, Texts> = {
     promptSuspicious: "contains suspicious instructions",
     replySave: (l, n) => `save ${l} → /${n}`,
     saved: (n) => `✓ Saved in Claude Code. It only starts when you type /${n}. Read it first, it's text from the internet.`,
+    replyFriend: (l) => `Reply: install ${l} · details ${l}`,
+    promptFriend: "The document has no GitHub repos. If it's a prompt, you can copy it from there:",
+    copy: (s, c) => `To install ${s}, run this in a terminal on your own computer:\n\n${c}\n\nYou need Node.js and Git. If you already have a skill called ${s}, it may be replaced.`,
+    noSkillFriend: (r) => `${r} is not a skill, so I have no install command. Follow the instructions on its page.`,
+    ownerOnly: "That command only works for the person who runs the bot on their own computer.",
+    helpFriend: "Share a reel or post with me, or paste a GitHub or Google Docs link.\n\nCommands:\ninstall 1 (you get a command to run yourself)\ndetails 1\nconfirm 1a (for guesses)\ndelete my data",
+    welcome: `Welcome! Share a reel about tools and I'll send you the GitHub repos behind it.\n\nGood to know:\n- Whoever runs this bot can read this conversation.\n- I keep your account ID, the name on your invite, your latest list (24 hours) and how many posts you sent today.\n- Captions without GitHub links may go to Google Gemini.\n- Send "delete my data" to erase everything and leave.\n\n${PRIVACY}\n\nFor commands, send: help`,
+    limit: "That's all for today, the post limit is reached. It resets at midnight.",
+    forgotten: "I deleted everything I kept about you and won't answer any more. The conversation stays in Instagram; you can delete it there. To come back you need a new invite.",
+    invited: (n, c) => `Code for ${n}: ${c}\n\nThey have to send it to me in a DM within 24 hours. It works once.`,
+    friendsFull: "You have reached 10 friends, including unused invites. Remove someone or wait for an invite to expire.",
+    noFriends: "You haven't invited anyone yet. Send, for example: invite Ana",
+    friends: "Friends:",
+    removed: (n) => `Done, ${n} no longer has access and their data is deleted.`,
+    unknownFriend: (n) => `There is no number ${n}. See the list with: friends`,
     noList: "I have no active list. Share a post with me first.",
     oldList: "That command was sent before the latest list, so I didn't run it. Check the list and send it again.",
     unknownLabel: (l) => `There is no ${l} in the latest list.`,
@@ -196,7 +243,7 @@ function describe(label: string, repo: RepoInfo, lang: Lang, now: Date): string 
   return lines.join("\n");
 }
 
-export function formatList(candidates: Candidate[], lang: Lang, now: Date): string {
+export function formatList(candidates: Candidate[], lang: Lang, now: Date, friend = false): string {
   const t = texts[lang];
   const entries = toEntries(candidates);
   const blocks: string[] = [];
@@ -215,7 +262,7 @@ export function formatList(candidates: Candidate[], lang: Lang, now: Date): stri
   }
   const sure = entries.find((e) => !e.guess);
   const guess = entries.find((e) => e.guess);
-  if (sure) blocks.push(t.reply(sure.label));
+  if (sure) blocks.push((friend ? t.replyFriend : t.reply)(sure.label));
   if (guess) blocks.push(t.replyGuess(guess.label));
   return blocks.join("\n\n");
 }
@@ -231,13 +278,18 @@ export function formatDetails(entry: ListEntry, lang: Lang): string {
   return lines.join("\n\n");
 }
 
-export function formatPrompts(prompts: Prompt[], lang: Lang): string {
+export function formatFriends(friends: Friend[], lang: Lang): string {
   const t = texts[lang];
-  return [t.promptFound, ...prompts.map(({ label, name, title, url, text }) => [
+  return friends.length ? [t.friends, ...friends.map(({ number, name }) => `${number}. ${name}`)].join("\n") : t.noFriends;
+}
+
+export function formatPrompts(prompts: Prompt[], lang: Lang, friend = false): string {
+  const t = texts[lang];
+  return [friend ? t.promptFriend : t.promptFound, ...prompts.map(({ label, name, title, url, text }) => [
     `${label}. ${shorten(title, 80)}`,
     shorten(text.slice(title.length), 300),
     url,
     ...(isSuspicious(text) ? [`⚠ ${t.promptSuspicious}`] : []),
-    t.replySave(label, name),
+    friend ? "" : t.replySave(label, name),
   ].filter(Boolean).join("\n"))].join("\n\n");
 }

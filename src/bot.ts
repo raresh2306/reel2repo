@@ -1,9 +1,11 @@
+import { copyCommand } from "./actions.ts";
 import { looksLikeCommand, parseCommand } from "./commands.ts";
 import { findLinks, type Doc } from "./docs.ts";
 import { commentKeyword, findGitHubRepos, hasOtherLink } from "./links.ts";
-import { formatDetails, formatList, formatPrompts, texts, toEntries } from "./messages.ts";
-import type { StateStore } from "./state.ts";
-import type { Candidate, Command, ExtractedItem, Extraction, InboundMessage, Lang, ListEntry, Prompt, RepoInfo, SkillRef } from "./types.ts";
+import { formatDetails, formatFriends, formatList, formatPrompts, texts, toEntries } from "./messages.ts";
+import { inviteCode } from "./pairing.ts";
+import { seenKey, type Chat, type State, type StateStore } from "./state.ts";
+import type { Candidate, Command, ExtractedItem, Extraction, Friend, InboundMessage, Lang, ListEntry, Prompt, RepoInfo, SkillRef } from "./types.ts";
 
 export type BotDeps = {
   store: StateStore;
@@ -27,6 +29,21 @@ export type BotDeps = {
 };
 
 const MAX_LINKS = 10;
+const MAX_FRIENDS = 10;
+const MAX_WAITING = 5;
+const POSTS_PER_FRIEND = 15;
+const POSTS_ALL_FRIENDS = 40;
+const DAY = 24 * 3_600_000;
+const NEW_CHAT: Chat = { list: null, awaitingText: false };
+const dayOf = (date: Date) => `${date.getFullYear()}-${date.getMonth() + 1}-${date.getDate()}`;
+
+/** Removes everything kept about a friend. */
+function forget(state: State, id: string): void {
+  state.friends = state.friends.filter((f) => f.id !== id);
+  state.queue = state.queue.filter((m) => m.fromId !== id);
+  delete state.chats[id];
+}
+
 const reason = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
 export class Bot {
@@ -34,38 +51,107 @@ export class Bot {
   #draining: Promise<void> | null = null;
   #recovered = false;
   #stopping = false;
+  #lastIgnored = -Infinity;
 
   constructor(deps: BotDeps) {
     this.#deps = deps;
   }
 
-  /** Stores new messages from the owner. Everything else is dropped. */
+  /** Stores new messages from the owner and invited friends. Everything else is dropped. */
   async receive(messages: InboundMessage[]): Promise<void> {
-    const { store, pairingCode, send, lang, log } = this.#deps;
+    const { store, pairingCode, send, lang, log, now } = this.#deps;
     const { senderId } = await store.load();
     if (!senderId) {
       const match = messages.find((m) => /^\d{6}$/.test(m.text.trim()) && m.text.trim() === pairingCode(m.text.trim()));
       if (!match) return;
-      await store.update((s) => { s.senderId = match.fromId; s.seenIds.push(match.id); });
+      await store.update((s) => { s.senderId = match.fromId; s.seenIds.push(seenKey(match.id)); });
       log("Paired. The bot now answers only this account.");
       await send(match.fromId, texts[lang].paired).catch((error) => log(`Could not send the pairing reply: ${reason(error)}`));
       return;
     }
+    const joined: string[] = [];
+    let ignored = false;
     await store.update((s) => {
       for (const m of messages) {
-        if (m.fromId !== s.senderId || s.seenIds.includes(m.id)) continue;
-        s.seenIds.push(m.id);
-        s.queue.push(m);
+        const key = seenKey(m.id);
+        if (s.seenIds.includes(key)) continue;
+        const friend = s.friends.some((f) => f.id === m.fromId);
+        if (m.fromId !== s.senderId && !friend) {
+          const code = m.text.trim().toUpperCase();
+          const invite = s.invites.find((i) => i.code === code && i.expires >= now().getTime());
+          if (!invite) {
+            ignored = true;
+            continue;
+          }
+          s.invites = s.invites.filter((i) => i !== invite);
+          s.friends.push({ id: m.fromId, number: s.nextFriend++, name: invite.name, day: "", count: 0, told: false });
+          joined.push(m.fromId);
+        } else if (!friend || s.queue.filter((q) => q.fromId === m.fromId).length < MAX_WAITING) {
+          s.queue.push(m);
+        }
+        s.seenIds.push(key);
       }
+    });
+    // At most one line a minute, so strangers can't fill the log.
+    if (ignored && now().getTime() - this.#lastIgnored >= 60_000) {
+      this.#lastIgnored = now().getTime();
+      log("Ignored a message from another account.");
+    }
+    for (const id of joined) {
+      log("A friend joined.");
+      await send(id, texts[lang].welcome).catch((error) => this.#logError("Could not send the welcome message", error, true));
+    }
+  }
+
+  /** Deletes lists older than a day and expired invites. */
+  async cleanup(): Promise<void> {
+    const { store, now } = this.#deps;
+    const time = now().getTime();
+    await store.update((s) => {
+      for (const chat of Object.values(s.chats)) if (chat.list && time - chat.list.sentAt > DAY) chat.list = null;
+      s.invites = s.invites.filter((i) => i.expires >= time);
     });
   }
 
-  /** After a restart: an interrupted command is reported, never repeated. Reading a post again is harmless. */
+  /** Errors can quote links or names, so for friends only their type is logged. */
+  #logError(what: string, error: unknown, friend: boolean): void {
+    this.#deps.log(friend ? `${what} for a friend (${error instanceof Error ? error.name : "error"}).` : `${what}: ${reason(error)}`);
+  }
+
+  async #setChat(id: string, change: Partial<Chat>): Promise<void> {
+    await this.#deps.store.update((s) => { s.chats[id] = { ...NEW_CHAT, ...s.chats[id], ...change }; });
+  }
+
+  /** Counts a friend's post against today's limits. Says once a day when there are none left. */
+  async #allow(id: string): Promise<boolean> {
+    const { store, send, lang, now } = this.#deps;
+    const day = dayOf(now());
+    let allowed = false;
+    let tell = false;
+    await store.update((s) => {
+      const friend = s.friends.find((f) => f.id === id);
+      if (!friend) return;
+      if (friend.day !== day) Object.assign(friend, { day, count: 0, told: false });
+      if (s.usage.day !== day) s.usage = { day, count: 0 };
+      allowed = friend.count < POSTS_PER_FRIEND && s.usage.count < POSTS_ALL_FRIENDS;
+      if (allowed) {
+        friend.count++;
+        s.usage.count++;
+      } else {
+        tell = !friend.told;
+        friend.told = true;
+      }
+    });
+    if (tell) await send(id, texts[lang].limit);
+    return allowed;
+  }
+
+  /** After a restart: an interrupted command from the owner is reported, never repeated. The rest changes nothing on this PC and can run again. */
   async #recover(): Promise<void> {
     const { store, lang, send, log } = this.#deps;
     const { inFlight, senderId } = await store.load();
     if (!inFlight) return;
-    const command = inFlight.share ? null : parseCommand(inFlight.text);
+    const command = inFlight.fromId !== senderId || inFlight.share ? null : parseCommand(inFlight.text);
     await store.update((s) => {
       s.inFlight = null;
       if (!command) s.queue.unshift(inFlight);
@@ -94,13 +180,18 @@ export class Bot {
     if (!this.#recovered) await this.#recover();
     this.#recovered = true;
     while (!this.#stopping) {
-      const { inFlight: message } = await store.update((s) => { s.inFlight = s.queue.shift() ?? null; });
+      await this.cleanup();
+      const { inFlight: message, senderId } = await store.update((s) => {
+        const owner = s.queue.findIndex((m) => m.fromId === s.senderId);
+        s.inFlight = s.queue.splice(Math.max(owner, 0), 1)[0] ?? null;
+      });
       if (!message) return;
       try {
         await this.#handle(message);
       } catch (error) {
-        log(`Could not handle a message: ${reason(error)}`);
-        await send(message.fromId, texts[lang].failed).catch((e) => log(`Could not send the error reply: ${reason(e)}`));
+        const friend = message.fromId !== senderId;
+        this.#logError("Could not handle a message", error, friend);
+        await send(message.fromId, texts[lang].failed).catch((e) => this.#logError("Could not send the error reply", e, friend));
       }
       await store.update((s) => { s.inFlight = null; });
     }
@@ -109,22 +200,32 @@ export class Bot {
   async #handle(message: InboundMessage): Promise<void> {
     const { store, send, lang } = this.#deps;
     const { fromId, share } = message;
+    const t = texts[lang];
     const text = message.text.trim();
-    if (share) return this.#analyze(fromId, share.caption);
-    const command = parseCommand(text);
-    if (command) return this.#command(message, command);
-    if (findGitHubRepos(text).length) return this.#analyze(fromId, text);
-    if (hasOtherLink(text)) return this.#document(fromId, text);
-    if (text && !looksLikeCommand(text) && (await store.load()).awaitingText) return this.#analyze(fromId, text);
-    await send(fromId, texts[lang].help);
+    const state = await store.load();
+    const friend = fromId === state.senderId ? null : state.friends.find((f) => f.id === fromId);
+    // Removed while the message was waiting.
+    if (friend === undefined) return;
+
+    const command = share ? null : parseCommand(text);
+    if (command) return friend ? this.#friendCommand(message, command) : this.#command(message, command);
+    const isDocument = !share && hasOtherLink(text);
+    const isPost = share || findGitHubRepos(text).length > 0
+      || (text !== "" && !looksLikeCommand(text) && state.chats[fromId]?.awaitingText);
+    if (!isDocument && !isPost) return void (await send(fromId, friend ? t.helpFriend : t.help));
+
+    // A post without a caption costs nothing, so it doesn't count.
+    if (friend && share?.caption !== null && !(await this.#allow(fromId))) return;
+    if (isDocument) return this.#document(fromId, text, friend);
+    return this.#analyze(fromId, share ? share.caption : text, friend);
   }
 
-  /** A link the owner pasted, usually the one a creator sends after a comment. */
-  async #document(to: string, text: string): Promise<void> {
-    const { store, send, lang, readDoc, log } = this.#deps;
+  /** A pasted link, usually the one a creator sends after a comment. */
+  async #document(to: string, text: string, friend: Friend | null): Promise<void> {
+    const { send, lang, readDoc } = this.#deps;
     const t = texts[lang];
     const results = await Promise.all(findLinks(text).map((url) => readDoc(url).catch((error) => {
-      log(`Could not open a link: ${reason(error)}`);
+      this.#logError("Could not open a link", error, friend !== null);
       return "failed" as const;
     })));
     const docs = results.filter((result) => result !== null && typeof result === "object");
@@ -132,23 +233,20 @@ export class Bot {
       return void (await send(to, results.includes("private") ? t.docPrivate : results.includes("failed") ? t.failed : t.onlyGitHub));
     }
     const links = docs.map((doc) => doc.links).filter(Boolean).join("\n");
-    if (links) return this.#analyze(to, links);
+    if (links) return this.#analyze(to, links, friend);
 
-    await store.update((s) => { s.list = null; });
+    await this.#setChat(to, { list: null });
     const unique = [...new Map(docs.map((doc) => [doc.url, doc])).values()];
     const prompts = unique.map(({ name, title, url, text }, i): Prompt => ({ label: `${i + 1}`, name, title, url, text }));
-    const sentAt = await send(to, formatPrompts(prompts, lang));
-    await store.update((s) => {
-      s.list = { sentAt, entries: [], prompts };
-      s.awaitingText = false;
-    });
+    const sentAt = await send(to, formatPrompts(prompts, lang, friend !== null));
+    await this.#setChat(to, { list: friend ? null : { sentAt, entries: [], prompts }, awaitingText: false });
   }
 
-  async #analyze(to: string, caption: string | null): Promise<void> {
-    const { store, send, lang, now, analyzeText, resolve, suggest } = this.#deps;
+  async #analyze(to: string, caption: string | null, friend: Friend | null): Promise<void> {
+    const { send, lang, now, analyzeText, resolve, suggest } = this.#deps;
     const t = texts[lang];
     // A new post replaces the old list even when nothing is found, so "install 1" can't hit a repo from an earlier post.
-    await store.update((s) => { s.list = null; s.awaitingText = true; });
+    await this.#setChat(to, { list: null, awaitingText: true });
     if (!caption) return void (await send(to, t.noCaption));
 
     const keyword = commentKeyword(caption);
@@ -163,29 +261,72 @@ export class Bot {
       const guess = !items.length && searchQuery ? await suggest(searchQuery) : null;
       if (guess) candidates = [guess];
     } else {
-      return void (await send(to, keyword ? `${t.needsAi}\n\n${t.commentKeyword(keyword)}` : t.needsAi));
+      const missing = friend ? t.nothingFound : t.needsAi;
+      return void (await send(to, keyword ? `${missing}\n\n${t.commentKeyword(keyword)}` : missing));
     }
 
     const entries = toEntries(candidates);
     const certain = entries.some((e) => !e.guess);
-    const blocks = candidates.length ? [formatList(candidates, lang, now())] : [];
+    const blocks = candidates.length ? [formatList(candidates, lang, now(), friend !== null)] : [];
     if (allLinks.length > links.length) blocks.push(t.skipped(allLinks.length - links.length));
     const failed = candidates.some((c) => c.status === "failed");
     if (!certain && (keyword || !failed)) blocks.push(keyword ? t.commentKeyword(keyword) : t.nothingFound);
     const sentAt = await send(to, blocks.join("\n\n"));
-    await store.update((s) => {
-      s.list = entries.length ? { sentAt, entries } : null;
-      s.awaitingText = !certain;
-    });
+    await this.#setChat(to, { list: entries.length ? { sentAt, entries } : null, awaitingText: !certain });
+  }
+
+  /** Friends only ever get text back. Nothing here may reach install, save or chat. */
+  async #friendCommand({ fromId, createdAt }: InboundMessage, command: Command): Promise<void> {
+    const { store, send, lang } = this.#deps;
+    const t = texts[lang];
+    const reply = async (text: string) => void (await send(fromId, text));
+    switch (command.kind) {
+      case "help": case "invite": case "friends": case "remove":
+        return reply(t.helpFriend);
+      case "chat": case "save":
+        return reply(t.ownerOnly);
+      case "forget":
+        await store.update((s) => forget(s, fromId));
+        return reply(t.forgotten);
+    }
+    const { list = null } = (await store.load()).chats[fromId] ?? NEW_CHAT;
+    if (!list) return reply(t.noList);
+    if (createdAt < list.sentAt) return reply(t.oldList);
+    if (command.kind === "details") return reply(this.#details(list.entries, command.label));
+    const labels = command.kind === "install" ? command.labels : [command.label];
+    return reply(labels.map((label) => {
+      const choice = this.#choose(list.entries, label, command.kind === "confirm", true);
+      if (typeof choice === "string") return choice;
+      const risks = choice.repo.risks.map((risk) => `⚠ ${t.risks[risk]}`);
+      return [t.copy(choice.skill.name, copyCommand(choice.repo, choice.skill)), ...risks].join("\n");
+    }).join("\n\n"));
+  }
+
+  async #friends(command: Extract<Command, { kind: "invite" | "friends" | "remove" }>): Promise<string> {
+    const { store, lang, now } = this.#deps;
+    const t = texts[lang];
+    const { friends, invites } = await store.load();
+    if (command.kind === "friends") return formatFriends(friends, lang);
+    if (command.kind === "remove") {
+      const friend = friends.find((f) => f.number === command.number);
+      if (!friend) return t.unknownFriend(command.number);
+      await store.update((s) => forget(s, friend.id));
+      return t.removed(friend.name);
+    }
+    if (friends.length + invites.length >= MAX_FRIENDS) return t.friendsFull;
+    const code = inviteCode();
+    await store.update((s) => { s.invites.push({ code, name: command.name, expires: now().getTime() + DAY }); });
+    return t.invited(command.name, code);
   }
 
   async #command(message: InboundMessage, command: Command): Promise<void> {
     const { store, send, lang, chat, save, log } = this.#deps;
     const t = texts[lang];
     const reply = async (text: string) => void (await send(message.fromId, text));
-    if (command.kind === "help") return reply(t.help);
+    if (command.kind === "help" || command.kind === "forget") return reply(t.help);
+    if (command.kind === "invite" || command.kind === "friends" || command.kind === "remove") return reply(await this.#friends(command));
 
-    const { list } = await store.load();
+    const { list } = (await store.load()).chats[message.fromId] ?? NEW_CHAT;
     if (!list) return reply(t.noList);
     if (message.createdAt < list.sentAt) return reply(t.oldList);
 
@@ -205,26 +346,40 @@ export class Bot {
         return reply(t.installFailed(prompt.name));
       }
     }
+    if (command.kind === "details") return reply(this.#details(list.entries, command.label));
     const entry = list.entries.find((e) => e.label === command.label.split(".")[0]);
     if (!entry) return reply(t.unknownLabel(command.label));
-    if (command.kind === "details") return reply(formatDetails(entry, lang));
     return reply((await chat(entry)) ? t.chatOpened(entry.repo.fullName) : t.chatMissing);
   }
 
-  async #install(entries: ListEntry[], label: string, confirmed: boolean): Promise<string> {
-    const { lang, agents, install, log } = this.#deps;
-    const t = texts[lang];
+  #details(entries: ListEntry[], label: string): string {
+    const { lang } = this.#deps;
+    const entry = entries.find((e) => e.label === label.split(".")[0]);
+    return entry ? formatDetails(entry, lang) : texts[lang].unknownLabel(label);
+  }
+
+  /** The skill a label stands for, or a message explaining what is missing. */
+  #choose(entries: ListEntry[], label: string, confirmed: boolean, friend: boolean): { repo: RepoInfo; skill: SkillRef } | string {
+    const t = texts[this.#deps.lang];
     const [base, index] = label.split(".");
     const entry = entries.find((e) => e.label === base);
     if (!entry) return t.unknownLabel(label);
     const { repo } = entry;
     if (entry.guess && !confirmed) return t.confirmGuess(base!, repo.fullName);
-    if (!repo.skills.length) return t.noSkill(base!, repo.fullName);
+    if (!repo.skills.length) return friend ? t.noSkillFriend(repo.fullName) : t.noSkill(base!, repo.fullName);
     if (!index && repo.skills.length > 1) {
       return `${t.chooseSkill(base!, repo.fullName, entry.guess)}\n${repo.skills.map((s, i) => `${base}.${i + 1} ${s.name}`).join("\n")}`;
     }
     const skill = repo.skills[index ? Number(index) - 1 : 0];
-    if (!skill) return t.unknownLabel(label);
+    return skill ? { repo, skill } : t.unknownLabel(label);
+  }
+
+  async #install(entries: ListEntry[], label: string, confirmed: boolean): Promise<string> {
+    const { lang, agents, install, log } = this.#deps;
+    const t = texts[lang];
+    const choice = this.#choose(entries, label, confirmed, false);
+    if (typeof choice === "string") return choice;
+    const { repo, skill } = choice;
     try {
       const result = await install(repo, skill);
       return result === "exists" ? t.alreadyInstalled(skill.name) : t.installed(skill.name, repo.sha.slice(0, 7), agents);

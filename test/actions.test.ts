@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { buildChatUrl, installSkill, savePrompt, type Run } from "../src/actions.ts";
+import { buildChatUrl, copyCommand, installSkill, savePrompt, type Run } from "../src/actions.ts";
 import { repo, SHA } from "./helpers.ts";
 
 const skill = { name: "skill-a", path: "skills/a" };
@@ -75,4 +75,9 @@ test("promptul nu suprascrie un skill și nu iese din folder", async () => {
   await mkdir(join(home, "skills", "my-prompt"), { recursive: true });
   assert.equal(await savePrompt(prompt, { claudeDir: home }), "exists");
   await assert.rejects(savePrompt({ ...prompt, name: "../x" }, { claudeDir: home }), /name/);
+});
+test("comanda de copiat: versiunea exactă, fără nume periculoase", () => {
+  assert.equal(copyCommand(repo(), skill), `npx skills@1.13.1 add owner/skill-a@${SHA} --skill skill-a -g -a claude-code`);
+  assert.throws(() => copyCommand(repo(), { name: "x; calc", path: "x" }));
+  assert.throws(() => copyCommand(repo("o/r&calc"), skill));
 });

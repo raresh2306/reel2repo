@@ -40,7 +40,23 @@ export type ListEntry = { label: string; repo: RepoInfo; evidence: string; guess
 /** Text from a public document that can be saved as a skill. */
 export type Prompt = { label: string; name: string; title: string; url: string; text: string };
 
+export type Friend = {
+  id: string;
+  /** Shown in the owner's list. Never reused, so "remove 2" can't hit someone else. */
+  number: number;
+  /** Given by the owner. */
+  name: string;
+  /** Posts read on `day`, and whether the friend was told about the limit. */
+  day: string;
+  count: number;
+  told: boolean;
+};
+
 export type Command =
   | { kind: "install"; labels: string[] }
   | { kind: "confirm" | "chat" | "details" | "save"; label: string }
+  | { kind: "invite"; name: string }
+  | { kind: "remove"; number: number }
+  | { kind: "friends" }
+  | { kind: "forget" }
   | { kind: "help" };
