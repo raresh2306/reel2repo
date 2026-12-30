@@ -76,7 +76,9 @@ export class GitHubResolver {
     const [first, second] = matches;
     if (!first) return { status: "not_found", name: owner ? `${owner}/${name}` : name, evidence };
     const dominant = first.stargazers_count >= 100 && first.stargazers_count >= 10 * (second?.stargazers_count ?? 0);
-    if (!owner && confidence === "high" && dominant) return { status: "verified", name, evidence, repo: await this.#inspect(first) };
+    // Many projects share a short name like "ICM", so the popular one is not proof.
+    const distinctive = wanted.length > 4;
+    if (!owner && confidence === "high" && dominant && distinctive) return { status: "verified", name, evidence, repo: await this.#inspect(first) };
     const options = await this.#inspectAll(matches.slice(0, 3));
     return options.length ? { status: "ambiguous", name, evidence, options } : { status: "failed", name, evidence };
   }

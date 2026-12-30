@@ -71,6 +71,9 @@ type Texts = {
 
 const PRIVACY = "https://github.com/raresh2306/reel2repo/blob/main/PRIVACY.md";
 
+/** The one automatic reply to accounts that weren't invited. English, because anyone can write. */
+export const INVITE_ONLY = "Hi! This bot is invite-only for now. It's free and open source, so you can run your own: https://github.com/raresh2306/reel2repo\n\nGot an invite code? Send it here.\n\n(Automatic reply, sent once.)";
+
 export const texts: Record<Lang, Texts> = {
   ro: {
     help: "Dă-mi share la un reel sau la o postare, ori lipește un link GitHub sau Google Docs.\n\nComenzi:\ninstalează 1\nchat 1\ndetalii 1\nconfirm 1a (pentru presupuneri)\nsalvează 1 (pentru prompturi)\n\nPentru prieteni:\ninvită Ana\nprieteni\nscoate 1",

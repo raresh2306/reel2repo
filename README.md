@@ -14,7 +14,7 @@ You:  install 1
 Bot:  ✓ Installed skill-a (commit 9f31c2e) for Claude Code.
 ```
 
-You run it on your own computer with your own Instagram account and keys. It answers only you and the friends you invite.
+You run it on your own computer with your own Instagram account and keys. It answers only you and the friends you invite; anyone else gets one automatic reply with a link to this repo.
 
 ## What it can find
 

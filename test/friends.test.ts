@@ -46,7 +46,8 @@ test("invitația: o singură dată, fără diferență de litere", async () => {
   assert.match(last(ANA), /PRIVACY\.md/);
   assert.match(last(ANA), /șterge datele mele/);
   await from(DAN, code);
-  assert.equal(count(DAN), 0);
+  assert.match(last(DAN), /invite-only/);
+  assert.equal((await store.load()).friends.length, 1);
   await from(ANA, share("github.com/a/one"));
   assert.match(last(ANA), /1\. a\/one/);
 });
@@ -59,7 +60,8 @@ test("invitația expiră după 24 de ore", async () => {
   const code = await invite("Ana");
   clock += 24 * 3_600_000 + 1;
   await from(ANA, code);
-  assert.equal(count(ANA), 0);
+  assert.match(last(ANA), /invite-only/);
+  assert.equal((await store.load()).friends.length, 0);
 });
 test("cel mult 10 prieteni, cu tot cu invitațiile active", async () => {
   for (let i = 0; i < 10; i++) await invite(`P${i}`);
@@ -147,8 +149,9 @@ test("ștergerea datelor: nu rămâne nimic despre om", async () => {
   const file = await readFile(join(dir, "state.json"), "utf8");
   for (const trace of [ANA, "Zenobia", "a/one", "secret-text"]) assert.ok(!file.includes(trace), trace);
   const n = count(ANA);
-  await from(ANA, "ajutor");
-  assert.equal(count(ANA), n);
+  await from(ANA, "ajutor"); await from(ANA, "ajutor");
+  assert.equal(count(ANA), n + 1);
+  assert.match(last(ANA), /invite-only/);
 });
 test("proprietarul scoate pe cineva; numerele celorlalți nu se schimbă", async () => {
   await join2(ANA, "Ana"); await join2(DAN, "Dan");
@@ -160,8 +163,9 @@ test("proprietarul scoate pe cineva; numerele celorlalți nu se schimbă", async
   await from(OWNER, "scoate 1");
   assert.match(last(OWNER), /Nu există/);
   const n = count(ANA);
-  await from(ANA, "ajutor");
-  assert.equal(count(ANA), n);
+  await from(ANA, "ajutor"); await from(ANA, "ajutor");
+  assert.equal(count(ANA), n + 1);
+  assert.match(last(ANA), /invite-only/);
 });
 test("listele se șterg după 24 de ore, și fără mesaje noi", async () => {
   await join2(ANA, "Ana");
@@ -241,4 +245,36 @@ test("fără adresă publică: explică", async () => {
   assert.match(last(ANA), /nu e disponibil/);
   await from(OWNER, "conectează");
   assert.match(last(OWNER), /Comenzi/);
+});
+test("neinvitații primesc un singur răspuns, fără să fie analizați", async () => {
+  await from(DAN, share("github.com/a/one"));
+  assert.match(last(DAN), /invite-only[\s\S]*github\.com\/raresh2306\/reel2repo/);
+  await from(DAN, "instalează 1");
+  bot = new Bot(deps);
+  await from(DAN, "hello?");
+  assert.deepEqual([count(DAN), count(OWNER), actions.length], [1, 0, 0]);
+  const saved = await readFile(join(dir, "state.json"), "utf8");
+  assert.ok(!saved.includes(DAN) && !saved.includes("hello"));
+  await from(DAN, await invite("Dan"));
+  assert.match(last(DAN), /PRIVACY\.md/);
+});
+test("aceeași persoană, mai multe mesaje deodată: un răspuns", async () => {
+  await Promise.all([bot.receive([msg("a", { fromId: DAN }), msg("b", { fromId: DAN })]), bot.receive([msg("c", { fromId: DAN })])]);
+  assert.equal(count(DAN), 1);
+});
+test("răspuns eșuat: nu insistă și nu scrie contul în log", async () => {
+  const works = deps.send;
+  deps.send = async () => { throw new Error(`no ${DAN}`); };
+  await from(DAN, "hi");
+  deps.send = works;
+  await from(DAN, "hi");
+  assert.equal(count(DAN), 0);
+  assert.ok(!logs.join().includes(DAN));
+});
+test("cel mult 100 de răspunsuri pe zi; restul le primesc altă dată", async () => {
+  await bot.receive(Array.from({ length: 101 }, (_, i) => msg("hi", { fromId: `9${i}` })));
+  assert.equal(sent.length, 100);
+  clock += 24 * 3_600_000;
+  await from("9100", "hi");
+  assert.equal(count("9100"), 1);
 });

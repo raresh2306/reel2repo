@@ -136,9 +136,11 @@ test("un eșec nu oprește restul; existentul nu e suprascris", async () => {
   assert.match(last(), /bad a eșuat[\s\S]*old există deja[\s\S]*Instalat good/);
   assert.doesNotMatch(last(), /secret/);
 });
-test("ignoră alți expeditori", async () => {
+test("alți expeditori: doar mesajul automat, fără analiză", async () => {
   await say(share(LINK, { fromId: "99" }));
-  assert.equal(sent.length, 0);
+  assert.equal(sent.length, 1);
+  assert.match(last(), /invite-only/);
+  assert.equal(analyses.length, 0);
   assert.equal((await store.load()).queue.length, 0);
 });
 test("text obișnuit: ajutor, fără AI", async () => {
@@ -244,7 +246,7 @@ test("prompt deja existent: nu îl suprascrie", async () => {
   await say(msg("https://x.com/doc")); await say(msg("salvează 1"));
   assert.match(last(), /există deja/);
 });
-test("alt cont: doar o notă în log pe minut, fără date sau răspuns", async () => {
+test("alt cont: doar o notă în log pe minut, fără date, și un singur răspuns", async () => {
   const logs: string[] = [];
   let now = 0;
   bot = new Bot({ ...deps, log: (m) => logs.push(m), now: () => new Date(now) });
@@ -256,5 +258,5 @@ test("alt cont: doar o notă în log pe minut, fără date sau răspuns", async 
   assert.equal(logs.length, 2);
   await say(msg("ajutor"));
   assert.equal(logs.length, 2);
-  assert.equal(sent.length, 1);
+  assert.equal(sent.length, 2);
 });

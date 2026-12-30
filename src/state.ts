@@ -17,16 +17,18 @@ export type State = {
   invites: { code: string; name: string; expires: number }[];
   /** Posts read for all friends together on `day`. */
   usage: { day: string; count: number };
+  /** Hashes of uninvited accounts that already got the one automatic reply. */
+  strangers: { day: string; count: number; told: string[] };
   /** One-time codes for connecting a friend's computer. */
   codes: { code: string; friendId: string; expires: number }[];
   /** Installs waiting for, or running on, friends' computers. */
   jobs: { id: string; friendId: string; repo: string; sha: string; skill: string; expires: number; taken: boolean }[];
 };
 
-/** Message ids can contain account ids, so only a hash is kept. */
+/** Message and account ids are only kept as a hash. */
 export const seenKey = (id: string) => createHash("sha256").update(id).digest("hex").slice(0, 32);
 
-const empty = (): State => ({ senderId: null, seenIds: [], queue: [], inFlight: null, chats: {}, friends: [], nextFriend: 1, invites: [], usage: { day: "", count: 0 }, codes: [], jobs: [] });
+const empty = (): State => ({ senderId: null, seenIds: [], queue: [], inFlight: null, chats: {}, friends: [], nextFriend: 1, invites: [], usage: { day: "", count: 0 }, strangers: { day: "", count: 0, told: [] }, codes: [], jobs: [] });
 
 /** Files written before friends existed had one list and raw message ids. */
 function upgrade({ list = null, awaitingText = false, ...state }: any): State {
@@ -54,6 +56,7 @@ export class StateStore {
       const next = structuredClone(await this.#read());
       change(next);
       next.seenIds = next.seenIds.slice(-500);
+      next.strangers.told = next.strangers.told.slice(-5000);
       const file = join(this.#dir, "state.json");
       await mkdir(this.#dir, { recursive: true });
       await writeFile(`${file}.tmp`, JSON.stringify(next, null, 2), { mode: 0o600 });

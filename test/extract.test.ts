@@ -29,3 +29,9 @@ test("nu lasă utilizatorul să aștepte minute întregi", async () => {
   await new Extractor(ai as any, "m").fromText("x");
   assert.ok(options.timeout * (options.maxRetries + 1) <= 60_000);
 });
+test("nu propune aplicația în care rulează skillul", async () => {
+  const items = ["Claude Code", "claude", "Codex CLI", "Cursor", "Ponytail"].map((name) => ({ ...item, name }));
+  const ai = { interactions: { create: async () => ({ output_text: JSON.stringify({ items, search_query: null }) }) } };
+  const found = await new Extractor(ai as any, "m").fromText("Ponytail for Claude Code, Codex CLI and Cursor");
+  assert.deepEqual(found.items.map((i) => i.name), ["Ponytail"]);
+});

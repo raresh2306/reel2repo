@@ -3,7 +3,7 @@ import { looksLikeCommand, parseCommand } from "./commands.ts";
 import type { Connect, PcResult } from "./connect.ts";
 import { findLinks, type Doc } from "./docs.ts";
 import { commentKeyword, findGitHubRepos, hasOtherLink } from "./links.ts";
-import { formatDetails, formatFriends, formatList, formatPrompts, texts, toEntries } from "./messages.ts";
+import { formatDetails, formatFriends, formatList, formatPrompts, INVITE_ONLY, texts, toEntries } from "./messages.ts";
 import { inviteCode } from "./pairing.ts";
 import { seenKey, type Chat, type State, type StateStore } from "./state.ts";
 import type { Candidate, Command, ExtractedItem, Extraction, Friend, InboundMessage, Lang, ListEntry, Prompt, RepoInfo, SkillRef } from "./types.ts";
@@ -37,6 +37,7 @@ const MAX_FRIENDS = 10;
 const MAX_WAITING = 5;
 const POSTS_PER_FRIEND = 15;
 const POSTS_ALL_FRIENDS = 40;
+const REPLIES_TO_STRANGERS = 100;
 const DAY = 24 * 3_600_000;
 const NEW_CHAT: Chat = { list: null, awaitingText: false };
 const dayOf = (date: Date) => `${date.getFullYear()}-${date.getMonth() + 1}-${date.getDate()}`;
@@ -63,7 +64,7 @@ export class Bot {
     this.#deps = deps;
   }
 
-  /** Stores new messages from the owner and invited friends. Everything else is dropped. */
+  /** Stores new messages from the owner and invited friends. Anyone else gets one automatic reply, and their message is dropped. */
   async receive(messages: InboundMessage[]): Promise<void> {
     const { store, pairingCode, send, lang, log, now } = this.#deps;
     const { senderId } = await store.load();
@@ -76,6 +77,8 @@ export class Bot {
       return;
     }
     const joined: string[] = [];
+    const strangers: string[] = [];
+    const day = dayOf(now());
     let ignored = false;
     await store.update((s) => {
       for (const m of messages) {
@@ -87,6 +90,14 @@ export class Bot {
           const invite = s.invites.find((i) => i.code === code && i.expires >= now().getTime());
           if (!invite) {
             ignored = true;
+            if (s.strangers.day !== day) Object.assign(s.strangers, { day, count: 0 });
+            const account = seenKey(m.fromId);
+            if (s.strangers.count < REPLIES_TO_STRANGERS && !s.strangers.told.includes(account)) {
+              // Saved before sending, so nobody gets it twice.
+              s.strangers.count++;
+              s.strangers.told.push(account);
+              strangers.push(m.fromId);
+            }
             continue;
           }
           s.invites = s.invites.filter((i) => i !== invite);
@@ -102,6 +113,9 @@ export class Bot {
     if (ignored && now().getTime() - this.#lastIgnored >= 60_000) {
       this.#lastIgnored = now().getTime();
       log("Ignored a message from another account.");
+    }
+    for (const id of strangers) {
+      await send(id, INVITE_ONLY).catch((error) => log(`Could not answer an uninvited account (${error instanceof Error ? error.name : "error"}).`));
     }
     for (const id of joined) {
       log("A friend joined.");
