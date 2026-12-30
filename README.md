@@ -1,0 +1,90 @@
+<img src="assets/avatar.png" width="96" alt="">
+
+# reel2repo
+
+Share an Instagram reel or post like "5 repos you need" with your own bot. It replies with the real GitHub repos behind it, and you can install a skill or start a Claude Code chat from the DM.
+
+```
+You:  [share a reel]
+Bot:  Found 1 repo:
+      1. owner/skill-a · skill · 4.2k★ · updated 3 days ago
+      ⚠ contains executable scripts
+      Reply: install 1 · chat 1 · details 1
+You:  install 1
+Bot:  ✓ Installed skill-a (commit 9f31c2e) for Claude Code.
+```
+
+You run it on your own computer with your own Instagram account and keys. It answers only you.
+
+## What it can find
+
+| In the caption | Result |
+|---|---|
+| GitHub links | Checked on GitHub and listed |
+| Only tool names | Found with Gemini, then confirmed on GitHub. Needs `GEMINI_API_KEY` |
+| Only "comment LINK" | The bot asks you to comment yourself and paste the link you receive: GitHub or a public Google Docs document |
+
+Meta sends the caption, not the video, so repos that are only shown or spoken in a reel can't be found.
+
+## Setup
+
+You need Node.js 22.20 or newer, [Git](https://git-scm.com), a separate Instagram professional account for the bot, a Meta developer account and [Tailscale](https://tailscale.com) with Funnel enabled.
+
+1. **Install:** `npm ci`, then copy `.env.example` to `.env`. Put any long random text in `WEBHOOK_VERIFY_TOKEN`.
+2. **Create the Meta app** at [developers.facebook.com/apps](https://developers.facebook.com/apps) with the use case *Manage messaging & content on Instagram*. Connect a business portfolio and add the bot's Instagram account to it.
+3. **Add the tester role:** App roles > Roles > Add People > Instagram Tester. Accept it from the bot account at [instagram.com/accounts/manage_access](https://www.instagram.com/accounts/manage_access/).
+4. **Generate the token:** in *API setup with Unified login*, create a configuration and keep only `instagram_basic` and `instagram_manage_messages`. Add the account, generate a token and save it as `IG_ACCESS_TOKEN`.
+5. **Copy the app secret** from App settings > Basic to `META_APP_SECRET`.
+6. **Allow message access** in the bot's Instagram app: Settings > Messages and story replies > Message controls > Connected tools.
+7. **Start the bot** with `npm start`. It prints the webhook address and a pairing code.
+8. **Configure the webhook** in the Meta dashboard with that address and your verify token, then subscribe to `messages`. A new Funnel address can take a few minutes to work.
+9. **Pair:** send the code to the bot from your personal account. A code lasts ten minutes; the terminal shows a new one when it changes. To pair another account later, stop the bot and delete `data/state.json`.
+
+### Keep it running on Windows
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts/autostart.ps1
+```
+
+The bot then starts at every sign-in without a window, and again within about two minutes if it stops. Its log is `data/bot.log`. Add `-Remove` to undo this. Keep Tailscale connected; the bot can't answer while the computer sleeps.
+
+`chat` also needs the Claude Code CLI. Run `claude` and send it one message first, so it registers its links.
+
+## Commands
+
+| English | Romanian | |
+|---|---|---|
+| `install 1`, `install 1.2` | `instalează 1` | Install a skill |
+| `confirm 1a` | `confirm 1a` | Install from a guess |
+| `chat 1` | `chat 1` | Open a prepared Claude Code chat; you press Enter |
+| `details 1` | `detalii 1` | Link, skills and warning signs |
+| `save 1` | `salvează 1` | Save a prompt from a Google Docs document as a Claude Code skill |
+| `help` | `ajutor` | |
+
+Replies are in Romanian by default. Set `BOT_LANG=en` for English.
+
+## Security and privacy
+
+- Skills are instructions and code from strangers. The warning signs are simple checks, **not an audit**. Read a skill before you install it.
+- Nothing is installed without your command. The bot installs the exact commit it listed and never replaces an existing skill.
+- Saved prompts are text from strangers. They start only when you type their `/name`, and never replace an existing skill.
+- The bot opens links only when you paste them, over HTTPS and never on your local network. On sites other than Google Docs it only follows redirects.
+- The `skills` CLI runs with telemetry off, which also turns off its online security lookup.
+- Funnel makes the webhook port public while the bot runs. The bot accepts only messages signed by Meta.
+- With Gemini enabled, captions without GitHub links and your follow-up texts go to Google. On the free tier, Google may use them to improve its products.
+- Messages waiting to be handled and the latest list are stored unencrypted in `data/`.
+
+## Limits
+
+- The bot answers only while it runs. Meta retries missed messages for some time, but this is not guaranteed.
+- Only GitHub links and public Google Docs are supported: at most 10 repos from one post and 20 skills from one repo.
+- Skills whose names contain spaces or unusual characters are not offered for install.
+- When a caption contains GitHub links, tools mentioned only by name are not looked up.
+
+## Development
+
+`npm test` and `npm run typecheck`.
+
+[reel2skill](https://github.com/lorenzomorselli2009-sudo/reel2skill) is a related project that analyses the videos themselves from the command line.
+
+MIT licensed. Not affiliated with Instagram, Meta, GitHub, Google, Anthropic or OpenAI.

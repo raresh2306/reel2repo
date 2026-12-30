@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 1080" role="img" aria-label="reel2repo">
+  <rect width="1080" height="1080" fill="#C9F24E"/>
+  <path d="M360 298V782L780 540Z" fill="none" stroke="#14201B" stroke-width="66" stroke-linejoin="round"/>
+  <g fill="#C9F24E" stroke="#14201B" stroke-width="56">
+    <circle cx="360" cy="298" r="68"/>
+    <circle cx="360" cy="782" r="68"/>
+  </g>
+  <circle cx="780" cy="540" r="100" fill="#14201B"/>
+</svg>
