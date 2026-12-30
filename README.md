@@ -116,6 +116,5 @@ Replies are in Romanian by default. Set `BOT_LANG=en` for English.
 
 `npm test` and `npm run typecheck`.
 
-[reel2skill](https://github.com/lorenzomorselli2009-sudo/reel2skill) is a related project that analyses the videos themselves from the command line.
 
 MIT licensed. Not affiliated with Instagram, Meta, GitHub, Google, Anthropic or OpenAI.
