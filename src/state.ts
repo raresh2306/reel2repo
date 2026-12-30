@@ -17,12 +17,16 @@ export type State = {
   invites: { code: string; name: string; expires: number }[];
   /** Posts read for all friends together on `day`. */
   usage: { day: string; count: number };
+  /** One-time codes for connecting a friend's computer. */
+  codes: { code: string; friendId: string; expires: number }[];
+  /** Installs waiting for, or running on, friends' computers. */
+  jobs: { id: string; friendId: string; repo: string; sha: string; skill: string; expires: number; taken: boolean }[];
 };
 
 /** Message ids can contain account ids, so only a hash is kept. */
 export const seenKey = (id: string) => createHash("sha256").update(id).digest("hex").slice(0, 32);
 
-const empty = (): State => ({ senderId: null, seenIds: [], queue: [], inFlight: null, chats: {}, friends: [], nextFriend: 1, invites: [], usage: { day: "", count: 0 } });
+const empty = (): State => ({ senderId: null, seenIds: [], queue: [], inFlight: null, chats: {}, friends: [], nextFriend: 1, invites: [], usage: { day: "", count: 0 }, codes: [], jobs: [] });
 
 /** Files written before friends existed had one list and raw message ids. */
 function upgrade({ list = null, awaitingText = false, ...state }: any): State {

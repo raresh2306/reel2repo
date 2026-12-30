@@ -1,5 +1,6 @@
 import { copyCommand } from "./actions.ts";
 import { looksLikeCommand, parseCommand } from "./commands.ts";
+import type { Connect, PcResult } from "./connect.ts";
 import { findLinks, type Doc } from "./docs.ts";
 import { commentKeyword, findGitHubRepos, hasOtherLink } from "./links.ts";
 import { formatDetails, formatFriends, formatList, formatPrompts, texts, toEntries } from "./messages.ts";
@@ -26,6 +27,9 @@ export type BotDeps = {
   readDoc: (url: string) => Promise<Doc | "private" | null>;
   save: (prompt: Prompt) => Promise<"saved" | "exists">;
   chat: (entry: ListEntry) => Promise<boolean>;
+  /** Friends' computers, and the public address they call. */
+  connect?: Connect;
+  connectUrl?: () => string | null;
 };
 
 const MAX_LINKS = 10;
@@ -41,6 +45,8 @@ const dayOf = (date: Date) => `${date.getFullYear()}-${date.getMonth() + 1}-${da
 function forget(state: State, id: string): void {
   state.friends = state.friends.filter((f) => f.id !== id);
   state.queue = state.queue.filter((m) => m.fromId !== id);
+  state.codes = state.codes.filter((c) => c.friendId !== id);
+  state.jobs = state.jobs.filter((j) => j.friendId !== id);
   delete state.chats[id];
 }
 
@@ -275,9 +281,20 @@ export class Bot {
     await this.#setChat(to, { list: entries.length ? { sentAt, entries } : null, awaitingText: !certain });
   }
 
-  /** Friends only ever get text back. Nothing here may reach install, save or chat. */
+  async pcPaired(friendId: string): Promise<void> {
+    const { send, lang, log } = this.#deps;
+    log("A friend connected a computer.");
+    await send(friendId, texts[lang].pcConnected).catch((error) => this.#logError("Could not confirm a computer", error, true));
+  }
+
+  async pcResult(friendId: string, skill: string, result: PcResult): Promise<void> {
+    const { send, lang } = this.#deps;
+    await send(friendId, texts[lang].pcResults[result](skill)).catch((error) => this.#logError("Could not report an install", error, true));
+  }
+
+  /** Friends get text back, or an install on their own computer. Nothing here may reach install, save or chat. */
   async #friendCommand({ fromId, createdAt }: InboundMessage, command: Command): Promise<void> {
-    const { store, send, lang } = this.#deps;
+    const { store, send, lang, connect, connectUrl } = this.#deps;
     const t = texts[lang];
     const reply = async (text: string) => void (await send(fromId, text));
     switch (command.kind) {
@@ -287,23 +304,42 @@ export class Bot {
         return reply(t.ownerOnly);
       case "forget":
         await store.update((s) => forget(s, fromId));
+        connect?.wake(fromId);
         return reply(t.forgotten);
+      case "connect": {
+        const url = connectUrl?.();
+        if (!connect || !url) return reply(t.connectOff);
+        return reply(t.connectPc(`npx --yes github:raresh2306/reel2repo ${url} ${await connect.code(fromId)}`));
+      }
+      case "disconnect":
+        return reply((await connect?.disconnect(fromId)) ? t.pcDisconnected : t.noPc);
     }
-    const { list = null } = (await store.load()).chats[fromId] ?? NEW_CHAT;
+    const { chats, friends, jobs } = await store.load();
+    const { list } = chats[fromId] ?? NEW_CHAT;
     if (!list) return reply(t.noList);
     if (createdAt < list.sentAt) return reply(t.oldList);
     if (command.kind === "details") return reply(this.#details(list.entries, command.label));
     const labels = command.kind === "install" ? command.labels : [command.label];
-    return reply(labels.map((label) => {
+    const linked = connect && friends.some((f) => f.id === fromId && f.pc);
+    // A computer that is busy with an install doesn't call in, but it will.
+    const online = linked && (connect.online(fromId) || jobs.some((j) => j.friendId === fromId && j.taken));
+    const chosen: { repo: RepoInfo; skill: SkillRef }[] = [];
+    const answers = labels.map((label) => {
       const choice = this.#choose(list.entries, label, command.kind === "confirm", true);
       if (typeof choice === "string") return choice;
-      const risks = choice.repo.risks.map((risk) => `⚠ ${t.risks[risk]}`);
-      return [t.copy(choice.skill.name, copyCommand(choice.repo, choice.skill)), ...risks].join("\n");
-    }).join("\n\n"));
+      const { repo, skill } = choice;
+      const risks = repo.risks.map((risk) => `⚠ ${t.risks[risk]}`);
+      if (online) chosen.push(choice);
+      return [online ? t.sentToPc(skill.name) : t.copy(skill.name, copyCommand(repo, skill)), ...risks].join("\n");
+    });
+    if (linked && !online) answers.unshift(t.pcOffline);
+    // Said first, so the result can't arrive before it.
+    await reply(answers.join("\n\n"));
+    for (const { repo, skill } of chosen) if (!(await connect!.add(fromId, repo, skill))) return reply(t.pcBusy);
   }
 
   async #friends(command: Extract<Command, { kind: "invite" | "friends" | "remove" }>): Promise<string> {
-    const { store, lang, now } = this.#deps;
+    const { store, lang, now, connect } = this.#deps;
     const t = texts[lang];
     const { friends, invites } = await store.load();
     if (command.kind === "friends") return formatFriends(friends, lang);
@@ -311,6 +347,7 @@ export class Bot {
       const friend = friends.find((f) => f.number === command.number);
       if (!friend) return t.unknownFriend(command.number);
       await store.update((s) => forget(s, friend.id));
+      connect?.wake(friend.id);
       return t.removed(friend.name);
     }
     if (friends.length + invites.length >= MAX_FRIENDS) return t.friendsFull;
@@ -323,7 +360,7 @@ export class Bot {
     const { store, send, lang, chat, save, log } = this.#deps;
     const t = texts[lang];
     const reply = async (text: string) => void (await send(message.fromId, text));
-    if (command.kind === "help" || command.kind === "forget") return reply(t.help);
+    if (command.kind === "help" || command.kind === "forget" || command.kind === "connect" || command.kind === "disconnect") return reply(t.help);
     if (command.kind === "invite" || command.kind === "friends" || command.kind === "remove") return reply(await this.#friends(command));
 
     const { list } = (await store.load()).chats[message.fromId] ?? NEW_CHAT;

@@ -2,6 +2,7 @@ import { GoogleGenAI } from "@google/genai";
 import { installSkill, openChat, savePrompt } from "./actions.ts";
 import { Bot } from "./bot.ts";
 import { loadConfig, removeSecrets } from "./config.ts";
+import { Connect, connectRoutes } from "./connect.ts";
 import { readGoogleDoc } from "./docs.ts";
 import { Extractor } from "./extract.ts";
 import { startFunnel } from "./funnel.ts";
@@ -24,7 +25,13 @@ async function main() {
   const extractor = config.geminiKey ? new Extractor(new GoogleGenAI({ apiKey: config.geminiKey }), config.geminiModel) : null;
   const pairing = senderId ? null : new Pairing((code) => log(`To pair, send this code to @${username} from your own account: ${code}`));
 
-  const bot = new Bot({
+  let publicUrl = config.publicUrl;
+  const connect = new Connect({
+    store, now: Date.now,
+    report: (friendId, skill, result) => bot.pcResult(friendId, skill, result),
+    paired: (friendId) => bot.pcPaired(friendId),
+  });
+  const bot: Bot = new Bot({
     store, log, lang: config.lang,
     agents: config.installCodex ? "Claude Code + Codex" : "Claude Code",
     now: () => new Date(),
@@ -37,6 +44,7 @@ async function main() {
     readDoc: (url) => readGoogleDoc(url),
     save: (prompt) => savePrompt(prompt),
     chat: (entry) => openChat(entry, config.workspaceDir, config.lang),
+    connect, connectUrl: () => publicUrl,
   });
   const drain = () => void bot.drain().catch((error) => {
     log(`Could not process the queue, retrying: ${error.message}`);
@@ -49,6 +57,7 @@ async function main() {
       await bot.receive(parseWebhook(event, instagram.accountId));
       drain();
     },
+    connect: connectRoutes(connect, config.lang),
   });
   // The port also keeps a second copy of the bot from starting on the same state.
   await new Promise<void>((resolve, reject) => {
@@ -57,8 +66,10 @@ async function main() {
   });
   drain();
   setInterval(() => void bot.cleanup().catch((error) => log(`Could not clean up: ${error.message}`)), 3_600_000).unref();
+  setInterval(() => void connect.expire().catch((error) => log(`Could not check installs: ${error.message}`)), 60_000).unref();
 
   const funnel = config.funnel ? await startFunnel(config.port, log) : null;
+  if (funnel) publicUrl = new URL(funnel.url).origin;
   log(`@${username} is running. Webhook: ${funnel?.url ?? `your public address -> 127.0.0.1:${config.port}/webhook`}`);
   if (!extractor) log("GEMINI_API_KEY is not set, so only GitHub links are recognised.");
 

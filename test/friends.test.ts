@@ -4,6 +4,7 @@ import { mkdtemp, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Bot, type BotDeps } from "../src/bot.ts";
+import { Connect } from "../src/connect.ts";
 import { StateStore } from "../src/state.ts";
 import type { InboundMessage } from "../src/types.ts";
 import { found, msg, repo, share, SHA } from "./helpers.ts";
@@ -178,4 +179,66 @@ test("logul nu conține date despre prieteni", async () => {
   await from(ANA, "https://secret.example/x");
   assert.ok(logs.length >= 2);
   assert.doesNotMatch(logs.join("\n"), /77000001|a\/one|secret\.example|Ana/);
+});
+
+const withConnect = () => {
+  const connect = new Connect({ store, now: () => clock, wait: 10, report: (id, skill, result) => bot.pcResult(id, skill, result), paired: (id) => bot.pcPaired(id) });
+  bot = new Bot({ ...deps, connect, connectUrl: () => "https://pc.example" });
+  return connect;
+};
+const link = async (connect: Connect, id: string) => {
+  await from(id, "conectează");
+  const code = last(id).match(/npx --yes github:raresh2306\/reel2repo https:\/\/pc\.example ([A-Z2-9]{8})/)![1]!;
+  const key = await connect.pair(code);
+  assert.ok(typeof key === "string");
+  return key;
+};
+const open = new AbortController().signal;
+
+test("PC conectat: instalează la prieten, iar rezultatul ajunge doar la el", async () => {
+  const connect = withConnect();
+  await join2(ANA, "Ana");
+  const key = await link(connect, ANA);
+  assert.match(last(ANA), /conectat/);
+  await connect.next(key, open);
+  await from(ANA, share("github.com/a/one"));
+  const owner = count(OWNER);
+  await from(ANA, "instalează 1");
+  assert.match(last(ANA), /PC-ul tău/);
+  assert.match(last(ANA), /scripturi executabile/);
+  assert.doesNotMatch(last(ANA), /npx/);
+  const job = await connect.next(key, open);
+  assert.ok(job && job !== "denied");
+  assert.deepEqual([job.repo, job.sha, job.skill], ["a/one", SHA, "one"]);
+  await connect.finish(key, job.id, "installed");
+  assert.match(last(ANA), /✓.*one/);
+  assert.deepEqual([actions.length, count(OWNER)], [0, owner]);
+});
+test("PC conectat, dar oprit: comanda de copiat", async () => {
+  const connect = withConnect();
+  await join2(ANA, "Ana"); await link(connect, ANA);
+  clock += 60_000;
+  await from(ANA, share("github.com/a/one"));
+  await from(ANA, "instalează 1");
+  assert.match(last(ANA), /nu răspunde[\s\S]*npx skills/);
+  assert.equal((await store.load()).jobs.length, 0);
+});
+test("deconectează, scoate și ștergerea datelor anulează cheia", async () => {
+  const connect = withConnect();
+  for (const [text, who] of [["deconectează", ANA], ["șterge datele mele", ANA], ["scoate 1", OWNER]] as const) {
+    await store.update((s) => { s.friends = []; s.nextFriend = 1; });
+    await join2(ANA, "Ana");
+    const key = await link(connect, ANA);
+    await connect.add(ANA, repo("a/one"), { name: "one", path: "" });
+    await from(who, text);
+    assert.equal(await connect.next(key, open), "denied", text);
+    assert.equal((await store.load()).jobs.length, 0, text);
+  }
+});
+test("fără adresă publică: explică", async () => {
+  await join2(ANA, "Ana");
+  await from(ANA, "conectează");
+  assert.match(last(ANA), /nu e disponibil/);
+  await from(OWNER, "conectează");
+  assert.match(last(OWNER), /Comenzi/);
 });

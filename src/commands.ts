@@ -14,7 +14,7 @@ const VERBS: Record<string, LabelKind> = {
 const words = (text: string) =>
   text.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "").trim().replace(/[!.]+$/, "").split(/[\s,]+/).filter(Boolean);
 
-const FRIEND_VERBS = ["invita", "invite", "prieteni", "friends", "scoate", "remove", "sterge", "delete"];
+const FRIEND_VERBS = ["invita", "invite", "prieteni", "friends", "scoate", "remove", "sterge", "delete", "conecteaza", "connect", "deconecteaza", "disconnect"];
 
 /** Starts like a command, so it is more likely a mistyped one than a tool name. */
 export function looksLikeCommand(text: string): boolean {
@@ -25,10 +25,12 @@ export function looksLikeCommand(text: string): boolean {
 function parseFriendCommand(text: string): Command | null {
   const plain = words(text).join(" ");
   if (plain === "prieteni" || plain === "friends") return { kind: "friends" };
+  if (plain === "conecteaza" || plain === "connect") return { kind: "connect" };
+  if (plain === "deconecteaza" || plain === "disconnect") return { kind: "disconnect" };
   if (plain === "sterge datele mele" || plain === "delete my data") return { kind: "forget" };
   const number = plain.match(/^(?:scoate|remove) (\d{1,6})$/)?.[1];
   if (number) return { kind: "remove", number: Number(number) };
-  const name = text.normalize("NFC").trim().match(/^(?:invit[ăa]|invite) +([\p{L}\p{N}][\p{L}\p{N} .-]{0,29})$/iu)?.[1];
+  const name = text.normalize("NFC").trim().match(/^(?:invit[ăa]|invite) +(@?[\p{L}\p{N}_][\p{L}\p{N}_ .-]{0,29})$/iu)?.[1];
   return name ? { kind: "invite", name } : null;
 }
 

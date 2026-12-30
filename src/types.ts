@@ -14,11 +14,6 @@ export type ExtractedItem = { name: string; owner: string | null; confidence: "h
 export type Extraction = { items: ExtractedItem[]; searchQuery: string | null };
 
 export type Risk = "archived" | "stale" | "few_stars" | "scripts" | "hooks" | "suspicious_text" | "incomplete_scan";
-/**
- * Names the `skills` CLI installs unchanged. It rewrites others (`my--skill` becomes `my-skill`) and could
- * then replace a different skill, and it treats special characters as a glob.
- */
-export const SKILL_NAME = /^(?=.{1,64}$)[a-z0-9_]+(?:[._-][a-z0-9_]+)*$/i;
 export type SkillRef = { name: string; path: string };
 export type RepoInfo = {
   fullName: string;
@@ -50,6 +45,8 @@ export type Friend = {
   day: string;
   count: number;
   told: boolean;
+  /** Hash of the key held by the friend's connected computer. */
+  pc?: string;
 };
 
 export type Command =
@@ -59,4 +56,6 @@ export type Command =
   | { kind: "remove"; number: number }
   | { kind: "friends" }
   | { kind: "forget" }
+  | { kind: "connect" }
+  | { kind: "disconnect" }
   | { kind: "help" };

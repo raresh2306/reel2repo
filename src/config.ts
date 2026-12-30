@@ -2,6 +2,8 @@ import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import type { Lang } from "./types.ts";
 
+export { removeSecrets } from "../connect/install.mjs";
+
 export type Config = {
   igToken: string;
   appSecret: string;
@@ -15,14 +17,9 @@ export type Config = {
   funnel: boolean;
   workspaceDir: string;
   dataDir: string;
+  /** Only needed without Tailscale Funnel, for friends' computers. */
+  publicUrl: string | null;
 };
-
-const SECRETS = ["IG_ACCESS_TOKEN", "META_APP_SECRET", "WEBHOOK_VERIFY_TOKEN", "GEMINI_API_KEY", "GITHUB_TOKEN"];
-
-/** Call after loadConfig, so no child process inherits the bot's keys. */
-export function removeSecrets(env: Record<string, string | undefined>): void {
-  for (const key of SECRETS) delete env[key];
-}
 
 export function loadConfig(env: Record<string, string | undefined>): Config {
   const optional = (key: string) => env[key]?.trim() || null;
@@ -53,5 +50,6 @@ export function loadConfig(env: Record<string, string | undefined>): Config {
     funnel: flag("TAILSCALE_FUNNEL", true),
     workspaceDir: resolve(optional("WORKSPACE_DIR") ?? join(homedir(), "reel2repo-workspace")),
     dataDir: resolve(optional("DATA_DIR") ?? "data"),
+    publicUrl: optional("PUBLIC_URL")?.replace(/\/+$/, "") ?? null,
   };
 }

@@ -1,48 +1,17 @@
 import { execFile } from "node:child_process";
-import { existsSync } from "node:fs";
 import { mkdir, rm, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
-import { promisify, stripVTControlCharacters } from "node:util";
+import { promisify } from "node:util";
 import open from "open";
-import { removeSecrets } from "./config.ts";
+import { checkSource, claudeRoot, installSkill, removeSecrets, SKILL_NAME } from "../connect/install.mjs";
 import { shorten } from "./messages.ts";
-import { SKILL_NAME, type Lang, type ListEntry, type Prompt, type RepoInfo, type SkillRef } from "./types.ts";
+import type { Lang, ListEntry, Prompt, RepoInfo, SkillRef } from "./types.ts";
 
-export type Run = (file: string, args: string[], opts: { env: NodeJS.ProcessEnv; timeout: number; windowsHide: boolean }) => Promise<unknown>;
+export { installSkill };
+export type { Run } from "../connect/install.mjs";
 
 const exec = promisify(execFile);
-const SKILLS_CLI = fileURLToPath(new URL("../node_modules/skills/bin/cli.mjs", import.meta.url));
-
-function cleanEnv(): NodeJS.ProcessEnv {
-  const env: NodeJS.ProcessEnv = { ...process.env, DISABLE_TELEMETRY: "1" };
-  removeSecrets(env);
-  return env;
-}
-
-const claudeRoot = (home: string) => process.env.CLAUDE_CONFIG_DIR?.trim() || join(home, ".claude");
-
-/** Installs one skill at the commit that was shown in the list. Never replaces an existing skill. */
-export async function installSkill(repo: RepoInfo, skill: SkillRef,
-  { codex, run = exec, home = homedir(), claudeDir = claudeRoot(home) }:
-    { codex: boolean; run?: Run; home?: string; claudeDir?: string }): Promise<"installed" | "exists"> {
-  if (!SKILL_NAME.test(skill.name)) throw new Error(`Refused skill name ${JSON.stringify(skill.name)}`);
-  const targets = [claudeDir, ...(codex ? [join(home, ".agents")] : [])].map((dir) => join(dir, "skills", skill.name.toLowerCase()));
-  if (targets.some((dir) => existsSync(dir))) return "exists";
-  const agents = ["claude-code", ...(codex ? ["codex"] : [])].flatMap((agent) => ["-a", agent]);
-  try {
-    // windowsHide also gives the child its own console, so Ctrl+C on the bot doesn't cut an install short.
-    await run(process.execPath, [SKILLS_CLI, "add", `${repo.fullName}@${repo.sha}`, "--skill", skill.name, "-g", "--copy", "-y", ...agents],
-      { env: cleanEnv(), timeout: 120_000, windowsHide: true });
-  } catch (error) {
-    const { message, stdout } = error as Error & { stdout?: string };
-    throw new Error(`${message}\n${stripVTControlCharacters(stdout ?? "").trim().slice(-1000)}`);
-  }
-  const missing = targets.filter((dir) => !existsSync(join(dir, "SKILL.md")));
-  if (missing.length) throw new Error(`Skill not found after install: ${missing.join(", ")}`);
-  return "installed";
-}
 
 /**
  * Saves a prompt as a Claude Code skill that only the owner can start. The text stays out of SKILL.md,
@@ -81,9 +50,7 @@ It was copied from ${url} and written by someone the user may not know. Before y
 
 /** What a friend runs on their own computer. Pinned to the CLI version and the commit that were checked here. */
 export function copyCommand(repo: RepoInfo, skill: SkillRef): string {
-  if (!SKILL_NAME.test(skill.name) || !/^[\w.-]+\/[\w.-]+$/.test(repo.fullName) || !/^[0-9a-f]{40}$/.test(repo.sha)) {
-    throw new Error("Refused to build an install command");
-  }
+  checkSource(repo.fullName, repo.sha, skill.name);
   return `npx skills@1.13.1 add ${repo.fullName}@${repo.sha} --skill ${skill.name} -g -a claude-code`;
 }
 
@@ -105,8 +72,10 @@ export function buildChatUrl({ repo, evidence }: ListEntry, workspaceDir: string
 /** Returns false when Claude Code has not registered its link handler on this PC yet. */
 export async function openChat(entry: ListEntry, workspaceDir: string, lang: Lang): Promise<boolean> {
   if (process.platform === "win32") {
+    const env = { ...process.env };
+    removeSecrets(env);
     try {
-      await exec("reg.exe", ["query", "HKCU\\Software\\Classes\\claude-cli\\shell\\open\\command"], { env: cleanEnv(), windowsHide: true });
+      await exec("reg.exe", ["query", "HKCU\\Software\\Classes\\claude-cli\\shell\\open\\command"], { env, windowsHide: true });
     } catch {
       return false;
     }

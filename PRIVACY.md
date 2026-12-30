@@ -7,10 +7,11 @@ reel2repo is self-hosted. This page covers what the software does for friends wh
 - your Instagram account ID for this bot, and the name the owner gave you in the invite
 - your latest list of repos, with short quotes from the post, for up to 24 hours
 - how many posts you sent today
+- if you connect a computer: a hash of its key, and installs until they finish or expire (at most 15 minutes)
 
 Messages are stored only until they are handled. Hashes of recent message IDs are kept so nothing is handled twice. The log contains no names, account IDs or message texts of friends.
 
-The data is stored on the computer that runs the bot.
+The data is stored on the computer that runs the bot. A computer you connect keeps the bot's address and its key in `.reel2repo` in your user folder until the connection is ended.
 
 ## Who else sees it
 

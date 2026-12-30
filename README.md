@@ -70,9 +70,25 @@ You can let up to 10 friends use your bot without a setup of their own.
 | `invite Ana` | `invită Ana` | Get a one-time code that Ana sends to the bot within 24 hours |
 | `friends` | `prieteni` | List your friends |
 | `remove 1` | `scoate 1` | End their access and delete their data |
+| `connect` | `conectează` | For friends: connect their own computer, so `install 1` installs there |
+| `disconnect` | `deconectează` | For friends: end that connection |
 | `delete my data` | `șterge datele mele` | For friends: delete their data and leave |
 
-Friends can never install or open anything on your computer. `install 1` sends them a command to run on their own. Each friend can send 15 posts a day, 40 for all friends together. Set `GITHUB_TOKEN` before you invite anyone, because the default GitHub limit is shared.
+Friends can never install or open anything on your computer. `install 1` sends them a command to run on their own, or installs directly on a computer they connected. Each friend can send 15 posts a day, 40 for all friends together. Set `GITHUB_TOKEN` before you invite anyone, because the default GitHub limit is shared.
+
+### Installing on a friend's computer
+
+After `connect`, the friend runs the command they receive and keeps the window open. They need Node.js 22.20 or newer, Git and Claude Code. To start it again later, without a new code:
+
+```
+npx --yes github:raresh2306/reel2repo
+```
+
+- The program calls your bot over HTTPS; the friend opens no port. The command contains your bot's public address.
+- It accepts only a GitHub repo, a full commit and a skill name, checks them again, and never replaces an existing skill.
+- An install that isn't picked up within ten minutes is cancelled.
+- **Whoever controls your bot can ask connected computers to install skills.** With `--ask` at the end, the program asks for approval each time.
+- If you don't use Tailscale Funnel, set `PUBLIC_URL` to your bot's public HTTPS address.
 
 You can read your friends' messages in the bot's Instagram account, and the bot tells them so. See [PRIVACY.md](PRIVACY.md). Meta delivered messages from an account without an app role in our test, but its documentation doesn't promise this.
 

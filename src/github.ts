@@ -1,4 +1,5 @@
-import { SKILL_NAME, type Candidate, type ExtractedItem, type RepoInfo, type Risk, type SkillRef } from "./types.ts";
+import { SKILL_NAME } from "../connect/install.mjs";
+import type { Candidate, ExtractedItem, RepoInfo, Risk, SkillRef } from "./types.ts";
 
 const API = "https://api.github.com";
 const MAX_SKILLS = 20;

@@ -8,6 +8,9 @@
   "engines": {
     "node": ">=22.20"
   },
+  "bin": {
+    "reel2repo": "connect/cli.mjs"
+  },
   "scripts": {
     "start": "node --env-file=.env src/main.ts",
     "test": "node --test \"test/**/*.test.ts\"",

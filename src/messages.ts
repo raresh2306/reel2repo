@@ -1,3 +1,4 @@
+import type { PcResult } from "./connect.ts";
 import type { Candidate, Friend, Lang, ListEntry, Prompt, RepoInfo, Risk } from "./types.ts";
 import { isSuspicious } from "./github.ts";
 
@@ -32,6 +33,15 @@ type Texts = {
   copy: (skill: string, command: string) => string;
   noSkillFriend: (repo: string) => string;
   ownerOnly: string;
+  connectPc: (command: string) => string;
+  connectOff: string;
+  pcConnected: string;
+  pcDisconnected: string;
+  noPc: string;
+  pcOffline: string;
+  pcBusy: string;
+  sentToPc: (skill: string) => string;
+  pcResults: Record<PcResult, (skill: string) => string>;
   helpFriend: string;
   welcome: string;
   limit: string;
@@ -98,10 +108,26 @@ export const texts: Record<Lang, Texts> = {
     saved: (n) => `✓ Salvat în Claude Code. Pornește doar când scrii /${n}. Citește-l înainte, e text de pe internet.`,
     replyFriend: (l) => `Răspunde: instalează ${l} · detalii ${l}`,
     promptFriend: "Documentul nu are repo-uri GitHub. Dacă e un prompt, îl poți copia de acolo:",
-    copy: (s, c) => `Ca să instalezi ${s}, rulează pe PC-ul tău, într-un terminal:\n\n${c}\n\nAi nevoie de Node.js și Git. Dacă ai deja un skill numit ${s}, poate fi înlocuit.`,
+    copy: (s, c) => `Ca să instalezi ${s}, rulează pe PC-ul tău, într-un terminal (pe Windows, Command Prompt):\n\n${c}\n\nAi nevoie de Node.js 22.20+ și Git. Dacă ai deja un skill numit ${s}, poate fi înlocuit.`,
     noSkillFriend: (r) => `${r} nu este un skill, deci nu am o comandă de instalare. Urmează instrucțiunile de pe pagina lui.`,
     ownerOnly: "Comanda asta merge doar pentru cine rulează botul pe propriul PC.",
-    helpFriend: "Dă-mi share la un reel sau la o postare, ori lipește un link GitHub sau Google Docs.\n\nComenzi:\ninstalează 1 (primești comanda de rulat la tine)\ndetalii 1\nconfirm 1a (pentru presupuneri)\nșterge datele mele",
+    connectPc: (c) => `Rulează pe PC-ul tău, într-un terminal (pe Windows, Command Prompt), în următoarele 10 minute:\n\n${c}\n\nLasă fereastra deschisă, apoi „instalează 1” instalează direct acolo. Ai nevoie de Node.js 22.20+, Git și Claude Code.\n\nCine administrează botul poate cere instalarea de skilluri pe acel PC, dar nu poate rula alte comenzi. Adaugă --ask la final ca să aprobi fiecare instalare.`,
+    connectOff: "Conectarea unui PC nu e disponibilă la botul ăsta.",
+    pcConnected: "✓ PC-ul tău e conectat. Dacă nu ai făcut tu asta, scrie: deconectează",
+    pcDisconnected: "Gata, PC-ul nu mai e conectat.",
+    noPc: "Nu ai niciun PC conectat.",
+    pcOffline: "PC-ul tău conectat nu răspunde. Pornește programul de acolo și încearcă din nou, sau instalează manual:",
+    pcBusy: "Ai deja 5 instalări în așteptare. Încearcă din nou după ce se termină.",
+    sentToPc: (s) => `Am trimis ${s} la PC-ul tău. Îți scriu când e gata.`,
+    pcResults: {
+      installed: (s) => `✓ Instalat ${s} pe PC-ul tău, pentru Claude Code.`,
+      exists: (s) => `${s} există deja pe PC-ul tău, deci nu l-am suprascris.`,
+      failed: (s) => `✗ Instalarea ${s} a eșuat. Detaliile sunt în fereastra de pe PC.`,
+      declined: (s) => `${s} nu a fost instalat, fiindcă nu a fost aprobat pe PC.`,
+      expired: (s) => `PC-ul tău nu a preluat instalarea ${s} în 10 minute, așa că am anulat-o.`,
+      unknown: (s) => `Nu știu dacă ${s} s-a instalat, legătura s-a întrerupt. Verifică pe PC.`,
+    },
+    helpFriend: "Dă-mi share la un reel sau la o postare, ori lipește un link GitHub sau Google Docs.\n\nComenzi:\ninstalează 1\nconectează (ca să se instaleze direct pe PC-ul tău)\ndeconectează\ndetalii 1\nconfirm 1a (pentru presupuneri)\nșterge datele mele",
     welcome: `Bun venit! Dă-mi share la un reel despre tool-uri și îți trimit repo-urile GitHub din spatele lui.\n\nDe știut:\n- Cine administrează botul poate citi această conversație.\n- Păstrez ID-ul contului tău, numele din invitație, ultima listă (24 de ore) și câte postări ai trimis azi.\n- Descrierile fără linkuri GitHub pot ajunge la Google Gemini.\n- Scrie „șterge datele mele” ca să șterg tot și să ieși.\n\n${PRIVACY}\n\nPentru comenzi scrie: ajutor`,
     limit: "Gata pentru azi, am ajuns la limita de postări. Se resetează la miezul nopții.",
     forgotten: "Am șters tot ce păstram despre tine și nu îți mai răspund. Conversația rămâne în Instagram; o poți șterge de acolo. Ca să revii, ai nevoie de altă invitație.",
@@ -163,10 +189,26 @@ export const texts: Record<Lang, Texts> = {
     saved: (n) => `✓ Saved in Claude Code. It only starts when you type /${n}. Read it first, it's text from the internet.`,
     replyFriend: (l) => `Reply: install ${l} · details ${l}`,
     promptFriend: "The document has no GitHub repos. If it's a prompt, you can copy it from there:",
-    copy: (s, c) => `To install ${s}, run this in a terminal on your own computer:\n\n${c}\n\nYou need Node.js and Git. If you already have a skill called ${s}, it may be replaced.`,
+    copy: (s, c) => `To install ${s}, run this in a terminal on your own computer (Command Prompt on Windows):\n\n${c}\n\nYou need Node.js 22.20+ and Git. If you already have a skill called ${s}, it may be replaced.`,
     noSkillFriend: (r) => `${r} is not a skill, so I have no install command. Follow the instructions on its page.`,
     ownerOnly: "That command only works for the person who runs the bot on their own computer.",
-    helpFriend: "Share a reel or post with me, or paste a GitHub or Google Docs link.\n\nCommands:\ninstall 1 (you get a command to run yourself)\ndetails 1\nconfirm 1a (for guesses)\ndelete my data",
+    connectPc: (c) => `Run this in a terminal on your computer (Command Prompt on Windows) within 10 minutes:\n\n${c}\n\nKeep the window open, then "install 1" installs directly there. You need Node.js 22.20+, Git and Claude Code.\n\nWhoever runs this bot can ask for skills to be installed on that computer, but can't run other commands. Add --ask at the end to approve each install.`,
+    connectOff: "This bot can't connect to computers.",
+    pcConnected: "✓ Your computer is connected. If this wasn't you, send: disconnect",
+    pcDisconnected: "Done, the computer is no longer connected.",
+    noPc: "You have no connected computer.",
+    pcOffline: "Your connected computer isn't answering. Start the program there and try again, or install by hand:",
+    pcBusy: "You already have 5 installs waiting. Try again when they finish.",
+    sentToPc: (s) => `I sent ${s} to your computer. I'll tell you when it's done.`,
+    pcResults: {
+      installed: (s) => `✓ Installed ${s} on your computer for Claude Code.`,
+      exists: (s) => `${s} is already on your computer, so it wasn't overwritten.`,
+      failed: (s) => `✗ Installing ${s} failed. Details are in the window on your computer.`,
+      declined: (s) => `${s} wasn't installed because it wasn't approved on the computer.`,
+      expired: (s) => `Your computer didn't pick up ${s} within 10 minutes, so I cancelled the install.`,
+      unknown: (s) => `I don't know whether ${s} was installed, the connection was lost. Check the computer.`,
+    },
+    helpFriend: "Share a reel or post with me, or paste a GitHub or Google Docs link.\n\nCommands:\ninstall 1\nconnect (to install directly on your computer)\ndisconnect\ndetails 1\nconfirm 1a (for guesses)\ndelete my data",
     welcome: `Welcome! Share a reel about tools and I'll send you the GitHub repos behind it.\n\nGood to know:\n- Whoever runs this bot can read this conversation.\n- I keep your account ID, the name on your invite, your latest list (24 hours) and how many posts you sent today.\n- Captions without GitHub links may go to Google Gemini.\n- Send "delete my data" to erase everything and leave.\n\n${PRIVACY}\n\nFor commands, send: help`,
     limit: "That's all for today, the post limit is reached. It resets at midnight.",
     forgotten: "I deleted everything I kept about you and won't answer any more. The conversation stays in Instagram; you can delete it there. To come back you need a new invite.",
