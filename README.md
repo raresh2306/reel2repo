@@ -2,6 +2,13 @@
 
 # reel2repo
 
+[![Tests](https://img.shields.io/github/actions/workflow/status/raresh2306/reel2repo/tests.yml?branch=main&label=tests&logo=github)](https://github.com/raresh2306/reel2repo/actions/workflows/tests.yml)
+[![Node.js 22.20+](https://img.shields.io/badge/node-22.20%2B-5FA04E?logo=nodedotjs&logoColor=white)](https://nodejs.org)
+[![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?logo=typescript&logoColor=white)](tsconfig.json)
+[![Claude Code skills](https://img.shields.io/badge/Claude_Code-skills-D97757?logo=claude&logoColor=white)](https://code.claude.com/docs/en/skills)
+[![Instagram @reel2repo](https://img.shields.io/badge/Instagram-@reel2repo-E4405F?logo=instagram&logoColor=white)](https://www.instagram.com/reel2repo)
+[![License: MIT](https://img.shields.io/badge/license-MIT-C9F24E)](LICENSE)
+
 Share an Instagram reel or post like "5 repos you need" with your own bot. It replies with the real GitHub repos behind it, and you can install a skill or start a Claude Code chat from the DM.
 
 ```
@@ -116,5 +123,6 @@ Replies are in Romanian by default. Set `BOT_LANG=en` for English.
 
 `npm test` and `npm run typecheck`.
 
+[reel2skill](https://github.com/lorenzomorselli2009-sudo/reel2skill) is a related project that analyses the videos themselves from the command line.
 
 MIT licensed. Not affiliated with Instagram, Meta, GitHub, Google, Anthropic or OpenAI.
