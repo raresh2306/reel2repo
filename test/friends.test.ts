@@ -288,3 +288,18 @@ test("prietenii pot căuta după nume, în limita zilnică", async () => {
   assert.deepEqual(actions, []);
   assert.equal((await store.load()).friends[0]!.count, 15);
 });
+test("prieten: instalează tot, cu o singură comandă sau pe PC-ul lui", async () => {
+  const skills = Array.from({ length: 20 }, (_, i) => ({ name: `s${i}`, path: "" }));
+  deps.resolve = async () => [found(repo("a/many", { skills }))];
+  const connect = withConnect();
+  await join2(ANA, "Ana");
+  await from(ANA, share("github.com/a/many")); await from(ANA, "instalează tot");
+  assert.equal(last(ANA).match(/npx skills/g)!.length, 1);
+  assert.match(last(ANA), /--skill s0 --skill s1 .*--skill s19 -g/);
+  const key = await link(connect, ANA);
+  await connect.next(key, open);
+  await from(ANA, share("github.com/a/many")); await from(ANA, "instalează tot");
+  assert.equal((await store.load()).jobs.length, 20);
+  assert.match(last(ANA), /PC-ul tău/);
+  assert.deepEqual(actions, []);
+});

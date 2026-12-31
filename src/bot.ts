@@ -366,23 +366,27 @@ export class Bot {
     if (!list) return reply(t.noList);
     if (createdAt < list.sentAt) return reply(t.oldList);
     if (command.kind === "details") return reply(this.#details(list.entries, command.label));
-    const labels = command.kind === "install" ? command.labels : [command.label];
+    const confirmed = command.kind === "confirm";
+    const labels = this.#labels(list.entries, command);
+    if (typeof labels === "string") return reply(labels);
     const linked = connect && friends.some((f) => f.id === fromId && f.pc);
     // A computer that is busy with an install doesn't call in, but it will.
     const online = linked && (connect.online(fromId) || jobs.some((j) => j.friendId === fromId && j.taken));
-    const chosen: { repo: RepoInfo; skill: SkillRef }[] = [];
+    const chosen: { repo: RepoInfo; skills: SkillRef[] }[] = [];
     const answers = labels.map((label) => {
-      const choice = this.#choose(list.entries, label, command.kind === "confirm", true);
+      const choice = this.#choose(list.entries, label, confirmed, true, command.all);
       if (typeof choice === "string") return choice;
-      const { repo, skill } = choice;
+      const { repo, skills } = choice;
+      const names = skills.map((s) => s.name).join(", ");
       const risks = repo.risks.map((risk) => `⚠ ${t.risks[risk]}`);
       if (online) chosen.push(choice);
-      return [online ? t.sentToPc(skill.name) : t.copy(skill.name, copyCommand(repo, skill)), ...risks].join("\n");
+      if (command.all && repo.risks.includes("incomplete_scan")) risks.push(t.notAll(repo.fullName));
+      return [online ? t.sentToPc(names) : t.copy(names, copyCommand(repo, skills)), ...risks].join("\n");
     });
     if (linked && !online) answers.unshift(t.pcOffline);
     // Said first, so the result can't arrive before it.
     await reply(answers.join("\n\n"));
-    for (const { repo, skill } of chosen) if (!(await connect!.add(fromId, repo, skill))) return reply(t.pcBusy);
+    for (const { repo, skills } of chosen) for (const skill of skills) if (!(await connect!.add(fromId, repo, skill))) return reply(t.pcBusy);
   }
 
   async #friends(command: Extract<Command, { kind: "invite" | "friends" | "remove" }>): Promise<string> {
@@ -415,9 +419,15 @@ export class Bot {
     if (message.createdAt < list.sentAt) return reply(t.oldList);
 
     if (command.kind === "install" || command.kind === "confirm") {
-      const labels = command.kind === "install" ? command.labels : [command.label];
+      const labels = this.#labels(list.entries, command);
+      if (typeof labels === "string") return reply(labels);
+      const confirmed = command.kind === "confirm";
+      const count = !command.all ? 0 : labels.map((label) => this.#choose(list.entries, label, confirmed, false, true))
+        .reduce((sum, choice) => sum + (typeof choice === "string" ? 0 : choice.skills.length), 0);
+      // One skill takes a few seconds, so a long wait is announced.
+      if (count > 1) await reply(t.installingAll(count));
       const results: string[] = [];
-      for (const label of labels) results.push(await this.#install(list.entries, label, command.kind === "confirm"));
+      for (const label of labels) results.push(await this.#install(list.entries, label, confirmed, command.all));
       return reply(results.join("\n\n"));
     }
     if (command.kind === "save") {
@@ -442,34 +452,54 @@ export class Bot {
     return entry ? formatDetails(entry, lang) : texts[lang].unknownLabel(label);
   }
 
-  /** The skill a label stands for, or a message explaining what is missing. */
-  #choose(entries: ListEntry[], label: string, confirmed: boolean, friend: boolean): { repo: RepoInfo; skill: SkillRef } | string {
+  /** The labels a command names. "install all" alone works when only one repo in the list has skills. */
+  #labels(entries: ListEntry[], command: Extract<Command, { kind: "install" | "confirm" }>): string[] | string {
+    const t = texts[this.#deps.lang];
+    if (command.kind === "confirm") return [command.label];
+    if (command.labels.length) return command.labels;
+    const options = entries.filter((e) => e.repo.skills.length);
+    if (options.length > 1) return [t.whichAll, ...options.map((e) => `${t.allOf(e.label, e.guess)} → ${e.repo.fullName} (${e.repo.skills.length})`)].join("\n");
+    const only = options[0] ?? entries[0];
+    return only ? [only.label] : t.noList;
+  }
+
+  /** The skills a label stands for, or a message explaining what is missing. */
+  #choose(entries: ListEntry[], label: string, confirmed: boolean, friend: boolean, all = false): { repo: RepoInfo; skills: SkillRef[] } | string {
     const t = texts[this.#deps.lang];
     const [base, index] = label.split(".");
     const entry = entries.find((e) => e.label === base);
     if (!entry) return t.unknownLabel(label);
     const { repo } = entry;
-    if (entry.guess && !confirmed) return t.confirmGuess(base!, repo.fullName);
+    if (entry.guess && !confirmed) return t.confirmGuess(base!, repo.fullName, all && repo.skills.length > 1);
     if (!repo.skills.length) return friend ? t.noSkillFriend(repo.fullName) : t.noSkill(base!, repo.fullName);
+    if (all) return { repo, skills: repo.skills };
     if (!index && repo.skills.length > 1) {
-      return `${t.chooseSkill(base!, repo.fullName, entry.guess)}\n${repo.skills.map((s, i) => `${base}.${i + 1} ${s.name}`).join("\n")}`;
+      return `${t.chooseSkill(base!, repo.fullName, entry.guess)}\n${repo.skills.map((s, i) => `${base}.${i + 1} ${s.name}`).join("\n")}\n\n${t.orAll(t.allOf(base!, entry.guess))}`;
     }
     const skill = repo.skills[index ? Number(index) - 1 : 0];
-    return skill ? { repo, skill } : t.unknownLabel(label);
+    return skill ? { repo, skills: [skill] } : t.unknownLabel(label);
   }
 
-  async #install(entries: ListEntry[], label: string, confirmed: boolean): Promise<string> {
+  async #install(entries: ListEntry[], label: string, confirmed: boolean, all = false): Promise<string> {
     const { lang, agents, install, log } = this.#deps;
     const t = texts[lang];
-    const choice = this.#choose(entries, label, confirmed, false);
+    const choice = this.#choose(entries, label, confirmed, false, all);
     if (typeof choice === "string") return choice;
-    const { repo, skill } = choice;
-    try {
-      const result = await install(repo, skill);
-      return result === "exists" ? t.alreadyInstalled(skill.name) : t.installed(skill.name, repo.sha.slice(0, 7), agents);
-    } catch (error) {
-      log(`Install of ${JSON.stringify(skill.name)} failed: ${reason(error)}`);
-      return t.installFailed(skill.name);
+    const { repo, skills } = choice;
+    const names: Record<"installed" | "exists" | "failed", string[]> = { installed: [], exists: [], failed: [] };
+    for (const skill of skills) {
+      const { name } = skill;
+      const result = await install(repo, skill).catch((error) => {
+        log(`Install of ${JSON.stringify(name)} failed: ${reason(error)}`);
+        return "failed" as const;
+      });
+      names[result].push(name);
     }
+    const lines: string[] = [];
+    if (names.installed.length) lines.push(t.installed(names.installed.join(", "), repo.sha.slice(0, 7), agents));
+    if (names.exists.length) lines.push(t.alreadyInstalled(names.exists.join(", ")));
+    if (names.failed.length) lines.push(t.installFailed(names.failed.join(", ")));
+    if (all && repo.risks.includes("incomplete_scan")) lines.push(t.notAll(repo.fullName));
+    return lines.join("\n");
   }
 }

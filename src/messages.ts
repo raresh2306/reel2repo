@@ -1,4 +1,4 @@
-import type { PcResult } from "./connect.ts";
+import { MAX_JOBS, type PcResult } from "./connect.ts";
 import type { Candidate, Friend, Lang, ListEntry, Prompt, RepoInfo, Risk } from "./types.ts";
 import { isSuspicious, MIN_STARS } from "./github.ts";
 
@@ -57,7 +57,12 @@ type Texts = {
   unknownLabel: (label: string) => string;
   chooseSkill: (label: string, repo: string, guess: boolean) => string;
   noSkill: (label: string, repo: string) => string;
-  confirmGuess: (label: string, repo: string) => string;
+  allOf: (label: string, guess: boolean) => string;
+  orAll: (command: string) => string;
+  whichAll: string;
+  installingAll: (count: number) => string;
+  notAll: (repo: string) => string;
+  confirmGuess: (label: string, repo: string, all: boolean) => string;
   installed: (skill: string, sha: string, agents: string) => string;
   alreadyInstalled: (skill: string) => string;
   installFailed: (skill: string) => string;
@@ -76,7 +81,7 @@ export const INVITE_ONLY = "Hi! This bot is invite-only for now. It's free and o
 
 export const texts: Record<Lang, Texts> = {
   ro: {
-    help: "Dă-mi share la un reel sau la o postare, ori lipește un link GitHub, Google Docs sau Notion. Poți să-mi scrii și doar numele unui skill, iar eu îl caut.\n\nComenzi:\ninstalează 1\nchat 1\ndetalii 1\nconfirm 1a (pentru presupuneri)\nsalvează 1 (pentru prompturi)\n\nPentru prieteni:\ninvită Ana\nprieteni\nscoate 1",
+    help: "Dă-mi share la un reel sau la o postare, ori lipește un link GitHub, Google Docs sau Notion. Poți să-mi scrii și doar numele unui skill, iar eu îl caut.\n\nComenzi:\ninstalează 1\ninstalează tot 1 (toate skillurile din repo)\nchat 1\ndetalii 1\nconfirm 1a (pentru presupuneri)\nsalvează 1 (pentru prompturi)\n\nPentru prieteni:\ninvită Ana\nprieteni\nscoate 1",
     found: (n) => (n === 1 ? "Am găsit 1 repo:" : `Am găsit ${n} repo-uri:`),
     notOnGitHub: (name) => `✗ ${name}: niciun repo pe GitHub cu minimum ${MIN_STARS} de stele`,
     notChecked: (name) => `✗ ${name}: nu l-am putut verifica acum`,
@@ -119,7 +124,7 @@ export const texts: Record<Lang, Texts> = {
     pcDisconnected: "Gata, PC-ul nu mai e conectat.",
     noPc: "Nu ai niciun PC conectat.",
     pcOffline: "PC-ul tău conectat nu răspunde. Pornește programul de acolo și încearcă din nou, sau instalează manual:",
-    pcBusy: "Ai deja 5 instalări în așteptare. Încearcă din nou după ce se termină.",
+    pcBusy: `Ai deja ${MAX_JOBS} de instalări în așteptare, așa că restul nu au intrat. Încearcă din nou după ce se termină.`,
     sentToPc: (s) => `Am trimis ${s} la PC-ul tău. Îți scriu când e gata.`,
     pcResults: {
       installed: (s) => `✓ Instalat ${s} pe PC-ul tău, pentru Claude Code.`,
@@ -129,7 +134,7 @@ export const texts: Record<Lang, Texts> = {
       expired: (s) => `PC-ul tău nu a preluat instalarea ${s} în 10 minute, așa că am anulat-o.`,
       unknown: (s) => `Nu știu dacă ${s} s-a instalat, legătura s-a întrerupt. Verifică pe PC.`,
     },
-    helpFriend: "Dă-mi share la un reel sau la o postare, ori lipește un link GitHub, Google Docs sau Notion. Poți să-mi scrii și doar numele unui skill, iar eu îl caut.\n\nComenzi:\ninstalează 1\nconectează (ca să se instaleze direct pe PC-ul tău)\ndeconectează\ndetalii 1\nconfirm 1a (pentru presupuneri)\nșterge datele mele",
+    helpFriend: "Dă-mi share la un reel sau la o postare, ori lipește un link GitHub, Google Docs sau Notion. Poți să-mi scrii și doar numele unui skill, iar eu îl caut.\n\nComenzi:\ninstalează 1\ninstalează tot 1 (toate skillurile din repo)\nconectează (ca să se instaleze direct pe PC-ul tău)\ndeconectează\ndetalii 1\nconfirm 1a (pentru presupuneri)\nșterge datele mele",
     welcome: `Bun venit! Dă-mi share la un reel despre tool-uri și îți trimit repo-urile GitHub din spatele lui.\n\nDe știut:\n- Cine administrează botul poate citi această conversație.\n- Păstrez ID-ul contului tău, numele din invitație, ultima listă (24 de ore) și câte postări ai trimis azi.\n- Descrierile fără linkuri GitHub și mesajele tale pot ajunge la Google Gemini, iar numele căutate la GitHub și skills.sh.\n- Scrie „șterge datele mele” ca să șterg tot și să ieși.\n\n${PRIVACY}\n\nPentru comenzi scrie: ajutor`,
     limit: "Gata pentru azi, am ajuns la limita de postări. Se resetează la miezul nopții.",
     forgotten: "Am șters tot ce păstram despre tine și nu îți mai răspund. Conversația rămâne în Instagram; o poți șterge de acolo. Ca să revii, ai nevoie de altă invitație.",
@@ -144,7 +149,12 @@ export const texts: Record<Lang, Texts> = {
     unknownLabel: (l) => `Nu există ${l} în ultima listă.`,
     chooseSkill: (l, r, g) => `${r} are mai multe skilluri. Alege unul, de exemplu: ${g ? "confirm" : "instalează"} ${l}.1`,
     noSkill: (l, r) => `${r} nu este un skill, deci nu îl instalez automat. Încearcă: chat ${l}`,
-    confirmGuess: (l, r) => `${r} e doar o presupunere. Verifică cu „detalii ${l}”, apoi scrie: confirm ${l}`,
+    allOf: (l, g) => `${g ? "confirm" : "instalează"} tot ${l}`,
+    orAll: (c) => `Sau toate odată: ${c}`,
+    whichAll: "Din care repo să instalez tot?",
+    installingAll: (n) => `Instalez ${n} skilluri, unul câte unul. Îți scriu când termin.`,
+    notAll: (r) => `${r} e prea mare ca să-l verific complet, deci poate avea și alte skilluri.`,
+    confirmGuess: (l, r, all) => `${r} e doar o presupunere. Verifică cu „detalii ${l}”, apoi scrie: confirm ${all ? "tot " : ""}${l}`,
     installed: (s, sha, a) => `✓ Instalat ${s} (commit ${sha}) pentru ${a}.`,
     alreadyInstalled: (s) => `${s} există deja pe PC, deci nu l-am suprascris.`,
     installFailed: (s) => `✗ Instalarea ${s} a eșuat. Detaliile sunt în terminal.`,
@@ -156,7 +166,7 @@ export const texts: Record<Lang, Texts> = {
     evidence: "Din postare",
   },
   en: {
-    help: "Share a reel or post with me, or paste a GitHub, Google Docs or Notion link. You can also just send me the name of a skill and I'll look for it.\n\nCommands:\ninstall 1\nchat 1\ndetails 1\nconfirm 1a (for guesses)\nsave 1 (for prompts)\n\nFor friends:\ninvite Ana\nfriends\nremove 1",
+    help: "Share a reel or post with me, or paste a GitHub, Google Docs or Notion link. You can also just send me the name of a skill and I'll look for it.\n\nCommands:\ninstall 1\ninstall all 1 (every skill in the repo)\nchat 1\ndetails 1\nconfirm 1a (for guesses)\nsave 1 (for prompts)\n\nFor friends:\ninvite Ana\nfriends\nremove 1",
     found: (n) => (n === 1 ? "Found 1 repo:" : `Found ${n} repos:`),
     notOnGitHub: (name) => `✗ ${name}: no GitHub repo with at least ${MIN_STARS} stars`,
     notChecked: (name) => `✗ ${name}: I could not check it now`,
@@ -199,7 +209,7 @@ export const texts: Record<Lang, Texts> = {
     pcDisconnected: "Done, the computer is no longer connected.",
     noPc: "You have no connected computer.",
     pcOffline: "Your connected computer isn't answering. Start the program there and try again, or install by hand:",
-    pcBusy: "You already have 5 installs waiting. Try again when they finish.",
+    pcBusy: `You already have ${MAX_JOBS} installs waiting, so the rest were left out. Try again when they finish.`,
     sentToPc: (s) => `I sent ${s} to your computer. I'll tell you when it's done.`,
     pcResults: {
       installed: (s) => `✓ Installed ${s} on your computer for Claude Code.`,
@@ -209,7 +219,7 @@ export const texts: Record<Lang, Texts> = {
       expired: (s) => `Your computer didn't pick up ${s} within 10 minutes, so I cancelled the install.`,
       unknown: (s) => `I don't know whether ${s} was installed, the connection was lost. Check the computer.`,
     },
-    helpFriend: "Share a reel or post with me, or paste a GitHub, Google Docs or Notion link. You can also just send me the name of a skill and I'll look for it.\n\nCommands:\ninstall 1\nconnect (to install directly on your computer)\ndisconnect\ndetails 1\nconfirm 1a (for guesses)\ndelete my data",
+    helpFriend: "Share a reel or post with me, or paste a GitHub, Google Docs or Notion link. You can also just send me the name of a skill and I'll look for it.\n\nCommands:\ninstall 1\ninstall all 1 (every skill in the repo)\nconnect (to install directly on your computer)\ndisconnect\ndetails 1\nconfirm 1a (for guesses)\ndelete my data",
     welcome: `Welcome! Share a reel about tools and I'll send you the GitHub repos behind it.\n\nGood to know:\n- Whoever runs this bot can read this conversation.\n- I keep your account ID, the name on your invite, your latest list (24 hours) and how many posts you sent today.\n- Captions without GitHub links and your messages may go to Google Gemini, and the names searched for go to GitHub and skills.sh.\n- Send "delete my data" to erase everything and leave.\n\n${PRIVACY}\n\nFor commands, send: help`,
     limit: "That's all for today, the post limit is reached. It resets at midnight.",
     forgotten: "I deleted everything I kept about you and won't answer any more. The conversation stays in Instagram; you can delete it there. To come back you need a new invite.",
@@ -224,7 +234,12 @@ export const texts: Record<Lang, Texts> = {
     unknownLabel: (l) => `There is no ${l} in the latest list.`,
     chooseSkill: (l, r, g) => `${r} has several skills. Pick one, for example: ${g ? "confirm" : "install"} ${l}.1`,
     noSkill: (l, r) => `${r} is not a skill, so I won't install it automatically. Try: chat ${l}`,
-    confirmGuess: (l, r) => `${r} is only a guess. Check "details ${l}", then send: confirm ${l}`,
+    allOf: (l, g) => `${g ? "confirm" : "install"} all ${l}`,
+    orAll: (c) => `Or all of them: ${c}`,
+    whichAll: "Which repo should I install completely?",
+    installingAll: (n) => `Installing ${n} skills, one at a time. I'll tell you when I'm done.`,
+    notAll: (r) => `${r} is too large to check completely, so it may have other skills too.`,
+    confirmGuess: (l, r, all) => `${r} is only a guess. Check "details ${l}", then send: confirm ${all ? "all " : ""}${l}`,
     installed: (s, sha, a) => `✓ Installed ${s} (commit ${sha}) for ${a}.`,
     alreadyInstalled: (s) => `${s} is already on the PC, so I didn't overwrite it.`,
     installFailed: (s) => `✗ Installing ${s} failed. Details are in the terminal.`,
@@ -316,6 +331,7 @@ export function formatDetails(entry: ListEntry, lang: Lang): string {
   const lines = [`${repo.fullName}\nhttps://github.com/${repo.fullName}/tree/${repo.sha}`];
   if (repo.description) lines.push(shorten(repo.description, 300));
   if (repo.skills.length) lines.push(repo.skills.map((s, i) => (repo.skills.length > 1 ? `${label}.${i + 1} ${s.name}` : s.name)).join("\n"));
+  if (repo.skills.length > 1) lines.push(t.orAll(t.allOf(label, entry.guess)));
   lines.push(repo.risks.length ? repo.risks.map((risk) => `⚠ ${t.risks[risk]}`).join("\n") : t.noRisks);
   if (entry.evidence) lines.push(`${t.evidence}: "${shorten(entry.evidence, 200)}"`);
   return lines.join("\n\n");

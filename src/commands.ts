@@ -11,6 +11,8 @@ const VERBS: Record<string, LabelKind> = {
   ajutor: "help", help: "help",
 };
 
+const ALL = ["tot", "toate", "all"];
+
 const words = (text: string) =>
   text.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "").trim().replace(/[!.]+$/, "").split(/[\s,]+/).filter(Boolean);
 
@@ -52,8 +54,10 @@ export function parseCommand(text: string): Command | null {
   if (!kind) return parseFriendCommand(text);
   if (kind === "help") return rest.length === 0 ? { kind } : null;
 
-  const labels = [...new Set(kind === "install" ? rest.filter((word) => word !== "si" && word !== "and") : rest)];
-  if (labels.length === 0 || !labels.every((label) => LABEL.test(label))) return null;
-  if (kind === "install") return { kind, labels };
-  return labels.length === 1 ? { kind, label: labels[0]! } : null;
+  const all = (kind === "install" || kind === "confirm") && rest.some((word) => ALL.includes(word));
+  const labels = [...new Set(rest.filter((word) => !(all && ALL.includes(word)) && !(kind === "install" && ["si", "and"].includes(word))))];
+  if (!labels.every((label) => LABEL.test(label) && !(all && label.includes(".")))) return null;
+  if (kind === "install") return all ? { kind, labels, all } : labels.length ? { kind, labels } : null;
+  if (labels.length !== 1) return null;
+  return kind === "confirm" && all ? { kind, label: labels[0]!, all } : { kind, label: labels[0]! };
 }

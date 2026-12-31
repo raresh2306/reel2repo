@@ -10,6 +10,11 @@ const cases: [string, Command | null][] = [
   ["install 1 and 2", { kind: "install", labels: ["1", "2"] }],
   ["instalează 1.2", { kind: "install", labels: ["1.2"] }],
   ["instalează 1 1", { kind: "install", labels: ["1"] }],
+  ["Instalează tot", { kind: "install", labels: [], all: true }], ["install all", { kind: "install", labels: [], all: true }],
+  ["instalează toate", { kind: "install", labels: [], all: true }], ["instalează tot 1", { kind: "install", labels: ["1"], all: true }],
+  ["install 1 all", { kind: "install", labels: ["1"], all: true }], ["install all 1 and 2", { kind: "install", labels: ["1", "2"], all: true }],
+  ["confirm tot 1a", { kind: "confirm", label: "1a", all: true }],
+  ["instalează tot 1.2", null], ["instalează tot ce vezi", null], ["confirm tot", null], ["chat tot", null], ["salvează tot", null],
   ["confirm 1a", { kind: "confirm", label: "1a" }],
   ["Confirm 1a.3", { kind: "confirm", label: "1a.3" }],
   ["chat 2", { kind: "chat", label: "2" }],
@@ -26,7 +31,7 @@ const cases: [string, Command | null][] = [
   ["conectează", { kind: "connect" }], ["connect", { kind: "connect" }], ["deconectează", { kind: "disconnect" }], ["disconnect", { kind: "disconnect" }],
   ["ajutor", { kind: "help" }],
   ["Help!", { kind: "help" }],
-  ["instalează", null], ["instalează tot", null], ["chat 1 2", null], ["confirm 1 2", null],
+  ["instalează", null], ["chat 1 2", null], ["confirm 1 2", null],
   ["nu instala 1", null], ["nu instalează 1", null], ["poți să instalezi 1?", null], ["instalează 1 mâine", null], ["", null],
 ];
 for (const [input, expected] of cases)

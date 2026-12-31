@@ -310,3 +310,44 @@ test("mulțumiri și vorbă: ajutor, lista rămâne", async () => {
   await say(msg("instalează 1"));
   assert.equal(installs.length, 1);
 });
+const many = (name: string, skills: string[], over = {}) => found(repo(name, { skills: skills.map((s) => ({ name: s, path: s })), ...over }));
+test("instalează tot: toate skillurile, cu un rezumat", async () => {
+  candidates = [many("o/many", ["a1", "b1", "c1", "d1"]), found(repo("o/plain", { skills: [] }))];
+  await say(share(LINK)); await say(msg("instalează 1"));
+  assert.match(last(), /Sau toate odată: instalează tot 1/);
+  deps.install = async (_r, s) => { installs.push(s.name); if (s.name === "c1") throw new Error("secret"); return s.name === "b1" ? "exists" : "installed"; };
+  const before = sent.length;
+  await say(msg("instalează tot"));
+  assert.deepEqual(installs, ["a1", "b1", "c1", "d1"]);
+  assert.equal(sent.length, before + 2);
+  assert.match(sent.at(-2)!, /Instalez 4 skilluri/);
+  assert.match(last(), /Instalat a1, d1 [\s\S]*b1 există deja[\s\S]*c1 a eșuat/);
+  assert.doesNotMatch(last(), /secret/);
+});
+test("instalează tot, cu mai multe repo-uri: întreabă din care", async () => {
+  candidates = [many("o/x", ["a1", "b1"]), many("o/y", ["c1"])];
+  await say(share(LINK)); await say(msg("install all"));
+  assert.equal(installs.length, 0);
+  assert.match(last(), /instalează tot 1 → o\/x \(2\)\ninstalează tot 2 → o\/y \(1\)/);
+  await say(msg("instalează tot 1 și 2"));
+  assert.equal(installs.length, 3);
+});
+test("instalează tot la o presupunere: cere confirmare", async () => {
+  extraction.searchQuery = "q";
+  deps.suggest = async (q) => ({ status: "suggested", name: q, evidence: "", options: [repo("g/guess", { skills: [{ name: "a1", path: "" }, { name: "b1", path: "" }] })] });
+  await say(share("A skill")); await say(msg("instalează tot"));
+  assert.equal(installs.length, 0);
+  assert.match(last(), /confirm tot 1a/);
+  await say(msg("confirm tot 1a"));
+  assert.equal(installs.length, 2);
+});
+test("instalează tot: fără skilluri, fără listă, repo prea mare", async () => {
+  await say(msg("instalează tot"));
+  assert.match(last(), /Nu am o listă/);
+  candidates = [found(repo("o/plain", { skills: [] }))];
+  await say(share(LINK)); await say(msg("instalează tot"));
+  assert.match(last(), /nu este un skill/);
+  candidates = [many("o/huge", ["a1", "b1"], { risks: ["incomplete_scan"] })];
+  await say(share(LINK)); await say(msg("instalează tot"));
+  assert.match(last(), /poate avea și alte skilluri/);
+});

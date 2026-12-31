@@ -75,6 +75,7 @@ The bot then starts at every sign-in without a window, and again within about tw
 | English | Romanian | |
 |---|---|---|
 | `install 1`, `install 1.2` | `instalează 1` | Install a skill |
+| `install all`, `install all 1` | `instalează tot`, `instalează tot 1` | Install every skill in a repo, up to 20 |
 | `confirm 1a` | `confirm 1a` | Install from a guess |
 | `chat 1` | `chat 1` | Open a prepared Claude Code chat; you press Enter |
 | `details 1` | `detalii 1` | Link, skills and warning signs |

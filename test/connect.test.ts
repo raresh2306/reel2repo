@@ -106,12 +106,12 @@ test("cheia veche, anulată sau greșită nu mai merge", async () => {
   assert.equal(connect.online(ANA), false);
   assert.equal(await connect.disconnect(ANA), false);
 });
-test("fără dubluri și cel mult 5 cereri", async () => {
+test("fără dubluri și cel mult 20 de cereri", async () => {
   await pair(ANA);
   for (let i = 0; i < 3; i++) assert.equal(await connect.add(ANA, repo(), skill), true);
   assert.equal((await store.load()).jobs.length, 1);
-  for (let i = 0; i < 4; i++) await connect.add(ANA, repo(`o/s${i}`), { name: `s${i}`, path: "" });
-  assert.equal(await connect.add(ANA, repo("o/s9"), { name: "s9", path: "" }), false);
+  for (let i = 0; i < 19; i++) await connect.add(ANA, repo(`o/s${i}`), { name: `s${i}`, path: "" });
+  assert.equal(await connect.add(ANA, repo("o/s99"), { name: "s99", path: "" }), false);
 });
 test("corp prea mare, JSON greșit, alte căi", async () => {
   assert.equal((await post("pair", { code: "x".repeat(20_000) })).status, 413);

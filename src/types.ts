@@ -50,8 +50,11 @@ export type Friend = {
 };
 
 export type Command =
-  | { kind: "install"; labels: string[] }
-  | { kind: "confirm" | "chat" | "details" | "save"; label: string }
+  /** With `all`, every skill of those repos. No labels means the only repo in the list. */
+  | { kind: "install"; labels: string[]; all?: true }
+  | { kind: "confirm"; label: string; all?: true }
+  | { kind: "details"; label: string }
+  | { kind: "chat" | "save"; label: string }
   | { kind: "invite"; name: string }
   | { kind: "remove"; number: number }
   | { kind: "friends" }

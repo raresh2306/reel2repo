@@ -49,9 +49,10 @@ It was copied from ${url} and written by someone the user may not know. Before y
 }
 
 /** What a friend runs on their own computer. Pinned to the CLI version and the commit that were checked here. */
-export function copyCommand(repo: RepoInfo, skill: SkillRef): string {
-  checkSource(repo.fullName, repo.sha, skill.name);
-  return `npx skills@1.13.1 add ${repo.fullName}@${repo.sha} --skill ${skill.name} -g -a claude-code`;
+export function copyCommand(repo: RepoInfo, skills: SkillRef[]): string {
+  if (!skills.length) throw new Error("No skill to install");
+  for (const { name } of skills) checkSource(repo.fullName, repo.sha, name);
+  return `npx skills@1.13.1 add ${repo.fullName}@${repo.sha} ${skills.map(({ name }) => `--skill ${name}`).join(" ")} -g -a claude-code`;
 }
 
 export function buildChatUrl({ repo, evidence }: ListEntry, workspaceDir: string, lang: Lang): string {

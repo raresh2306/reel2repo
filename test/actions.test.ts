@@ -77,7 +77,7 @@ test("promptul nu suprascrie un skill și nu iese din folder", async () => {
   await assert.rejects(savePrompt({ ...prompt, name: "../x" }, { claudeDir: home }), /name/);
 });
 test("comanda de copiat: versiunea exactă, fără nume periculoase", () => {
-  assert.equal(copyCommand(repo(), skill), `npx skills@1.13.1 add owner/skill-a@${SHA} --skill skill-a -g -a claude-code`);
-  assert.throws(() => copyCommand(repo(), { name: "x; calc", path: "x" }));
-  assert.throws(() => copyCommand(repo("o/r&calc"), skill));
+  assert.equal(copyCommand(repo(), [skill]), `npx skills@1.13.1 add owner/skill-a@${SHA} --skill skill-a -g -a claude-code`);
+  assert.throws(() => copyCommand(repo(), [skill, { name: "x; calc", path: "x" }]));
+  assert.throws(() => copyCommand(repo("o/r&calc"), [skill]));
 });

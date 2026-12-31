@@ -19,7 +19,8 @@ const CODE_LIFETIME = 10 * 60_000;
 const JOB_LIFETIME = 10 * 60_000;
 /** Extra time to finish after a computer has taken a job. */
 const JOB_GRACE = 5 * 60_000;
-const MAX_JOBS = 5;
+/** Enough for every skill of one repo. */
+export const MAX_JOBS = 20;
 const MAX_WRONG_CODES = 30;
 const ONLINE = 45_000;
 const hash = (key: string) => createHash("sha256").update(key).digest("hex");
