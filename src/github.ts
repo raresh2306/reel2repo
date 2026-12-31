@@ -32,6 +32,9 @@ function runsCommands(header: string, text: string): boolean {
 class RateLimitError extends Error {}
 
 const simple = (name: string) => name.toLowerCase().replace(/[^\p{L}\d]/gu, "");
+/** "Logo Design" and "logo-design-skill" are the same thing said two ways. */
+const core = (name: string) =>
+  simple(name.toLowerCase().replace(/[_.-]/g, " ").replace(/\bclaude code\b|\b(skills?|claude|codex|plugin)\b/g, " ")) || simple(name);
 const folder = (path: string) => path.split("/").slice(0, -1).join("/");
 const inside = (dir: string, path: string) => dir === "" || path.startsWith(`${dir}/`);
 
@@ -72,13 +75,14 @@ export class GitHubResolver {
       if (repo) return { status: "verified", name, evidence, repo: await this.#inspect(repo) };
     }
     const wanted = simple(name);
-    const matches = wanted ? (await this.#search(`${name} in:name`)).filter((r) => simple(r.name) === wanted) : [];
+    const matches = wanted ? (await this.#search(`${name} in:name`)).filter((r) => core(r.name) === core(name)) : [];
     const [first, second] = matches;
     if (!first) return { status: "not_found", name: owner ? `${owner}/${name}` : name, evidence };
     const dominant = first.stargazers_count >= 100 && first.stargazers_count >= 10 * (second?.stargazers_count ?? 0);
+    // A name with words added is a likely match, so it's offered but not confirmed.
     // Many projects share a short name like "ICM", so the popular one is not proof.
     const distinctive = wanted.length > 4;
-    if (!owner && confidence === "high" && dominant && distinctive) return { status: "verified", name, evidence, repo: await this.#inspect(first) };
+    if (!owner && confidence === "high" && dominant && distinctive && simple(first.name) === wanted) return { status: "verified", name, evidence, repo: await this.#inspect(first) };
     const options = await this.#inspectAll(matches.slice(0, 3));
     return options.length ? { status: "ambiguous", name, evidence, options } : { status: "failed", name, evidence };
   }
