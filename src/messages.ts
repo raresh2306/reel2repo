@@ -1,6 +1,6 @@
 import type { PcResult } from "./connect.ts";
 import type { Candidate, Friend, Lang, ListEntry, Prompt, RepoInfo, Risk } from "./types.ts";
-import { isSuspicious } from "./github.ts";
+import { isSuspicious, MIN_STARS } from "./github.ts";
 
 type Texts = {
   help: string;
@@ -9,7 +9,7 @@ type Texts = {
   notChecked: (name: string) => string;
   skipped: (count: number) => string;
   ambiguous: (name: string) => string;
-  guess: string;
+  guess: (name: string) => string;
   reply: (label: string) => string;
   replyGuess: (label: string) => string;
   skill: string;
@@ -76,13 +76,13 @@ export const INVITE_ONLY = "Hi! This bot is invite-only for now. It's free and o
 
 export const texts: Record<Lang, Texts> = {
   ro: {
-    help: "Dă-mi share la un reel sau la o postare, ori lipește un link GitHub sau Google Docs.\n\nComenzi:\ninstalează 1\nchat 1\ndetalii 1\nconfirm 1a (pentru presupuneri)\nsalvează 1 (pentru prompturi)\n\nPentru prieteni:\ninvită Ana\nprieteni\nscoate 1",
+    help: "Dă-mi share la un reel sau la o postare, ori lipește un link GitHub, Google Docs sau Notion. Poți să-mi scrii și doar numele unui skill, iar eu îl caut.\n\nComenzi:\ninstalează 1\nchat 1\ndetalii 1\nconfirm 1a (pentru presupuneri)\nsalvează 1 (pentru prompturi)\n\nPentru prieteni:\ninvită Ana\nprieteni\nscoate 1",
     found: (n) => (n === 1 ? "Am găsit 1 repo:" : `Am găsit ${n} repo-uri:`),
-    notOnGitHub: (name) => `✗ ${name}: negăsit pe GitHub`,
+    notOnGitHub: (name) => `✗ ${name}: niciun repo pe GitHub cu minimum ${MIN_STARS} de stele`,
     notChecked: (name) => `✗ ${name}: nu l-am putut verifica acum`,
     skipped: (n) => `Am verificat doar primele 10 linkuri; ${n} au rămas pe dinafară.`,
     ambiguous: (name) => `Nu știu exact care „${name}” e cel din postare:`,
-    guess: "Presupunere, postarea nu dă un nume:",
+    guess: (name) => `Presupunere, n-am găsit exact „${name}”:`,
     reply: (l) => `Răspunde: instalează ${l} · chat ${l} · detalii ${l}`,
     replyGuess: (l) => `Pentru presupuneri: detalii ${l} · confirm ${l}`,
     skill: "skill",
@@ -92,7 +92,6 @@ export const texts: Record<Lang, Texts> = {
     risks: {
       archived: "repo arhivat",
       stale: "neactualizat de peste un an",
-      few_stars: "sub 50 de stele",
       scripts: "conține scripturi executabile",
       hooks: "conține hook-uri sau skilluri care pot rula singure comenzi",
       suspicious_text: "instrucțiuni suspecte în skill",
@@ -103,7 +102,7 @@ export const texts: Record<Lang, Texts> = {
     nothingFound: "Nu am găsit repo-uri în descriere. Trimite-mi numele sau linkul GitHub, dacă îl ai.",
     commentKeyword: (w) => `Creatorul nu a scris repo-ul în descriere. Comentează „${w}” la postare, apoi lipește aici linkul primit.`,
     needsAi: "Descrierea nu are linkuri GitHub, iar căutarea după nume cere GEMINI_API_KEY în .env.",
-    onlyGitHub: "Pot folosi doar linkuri GitHub și documente Google Docs publice. Deschide linkul și trimite-mi repo-ul de acolo, dacă are unul.",
+    onlyGitHub: "Pot folosi doar linkuri GitHub și pagini publice din Google Docs sau Notion. Deschide linkul și trimite-mi repo-ul de acolo, dacă are unul.",
     docPrivate: "Documentul nu e public sau e gol, deci nu l-am putut citi.",
     promptFound: "Documentul nu are repo-uri GitHub. Dacă e un prompt, îl pot salva ca skill:",
     promptSuspicious: "conține instrucțiuni suspecte",
@@ -130,8 +129,8 @@ export const texts: Record<Lang, Texts> = {
       expired: (s) => `PC-ul tău nu a preluat instalarea ${s} în 10 minute, așa că am anulat-o.`,
       unknown: (s) => `Nu știu dacă ${s} s-a instalat, legătura s-a întrerupt. Verifică pe PC.`,
     },
-    helpFriend: "Dă-mi share la un reel sau la o postare, ori lipește un link GitHub sau Google Docs.\n\nComenzi:\ninstalează 1\nconectează (ca să se instaleze direct pe PC-ul tău)\ndeconectează\ndetalii 1\nconfirm 1a (pentru presupuneri)\nșterge datele mele",
-    welcome: `Bun venit! Dă-mi share la un reel despre tool-uri și îți trimit repo-urile GitHub din spatele lui.\n\nDe știut:\n- Cine administrează botul poate citi această conversație.\n- Păstrez ID-ul contului tău, numele din invitație, ultima listă (24 de ore) și câte postări ai trimis azi.\n- Descrierile fără linkuri GitHub pot ajunge la Google Gemini.\n- Scrie „șterge datele mele” ca să șterg tot și să ieși.\n\n${PRIVACY}\n\nPentru comenzi scrie: ajutor`,
+    helpFriend: "Dă-mi share la un reel sau la o postare, ori lipește un link GitHub, Google Docs sau Notion. Poți să-mi scrii și doar numele unui skill, iar eu îl caut.\n\nComenzi:\ninstalează 1\nconectează (ca să se instaleze direct pe PC-ul tău)\ndeconectează\ndetalii 1\nconfirm 1a (pentru presupuneri)\nșterge datele mele",
+    welcome: `Bun venit! Dă-mi share la un reel despre tool-uri și îți trimit repo-urile GitHub din spatele lui.\n\nDe știut:\n- Cine administrează botul poate citi această conversație.\n- Păstrez ID-ul contului tău, numele din invitație, ultima listă (24 de ore) și câte postări ai trimis azi.\n- Descrierile fără linkuri GitHub și mesajele tale pot ajunge la Google Gemini, iar numele căutate la GitHub și skills.sh.\n- Scrie „șterge datele mele” ca să șterg tot și să ieși.\n\n${PRIVACY}\n\nPentru comenzi scrie: ajutor`,
     limit: "Gata pentru azi, am ajuns la limita de postări. Se resetează la miezul nopții.",
     forgotten: "Am șters tot ce păstram despre tine și nu îți mai răspund. Conversația rămâne în Instagram; o poți șterge de acolo. Ca să revii, ai nevoie de altă invitație.",
     invited: (n, c) => `Codul pentru ${n}: ${c}\n\nTrebuie să mi-l trimită în DM în următoarele 24 de ore. Merge o singură dată.`,
@@ -157,13 +156,13 @@ export const texts: Record<Lang, Texts> = {
     evidence: "Din postare",
   },
   en: {
-    help: "Share a reel or post with me, or paste a GitHub or Google Docs link.\n\nCommands:\ninstall 1\nchat 1\ndetails 1\nconfirm 1a (for guesses)\nsave 1 (for prompts)\n\nFor friends:\ninvite Ana\nfriends\nremove 1",
+    help: "Share a reel or post with me, or paste a GitHub, Google Docs or Notion link. You can also just send me the name of a skill and I'll look for it.\n\nCommands:\ninstall 1\nchat 1\ndetails 1\nconfirm 1a (for guesses)\nsave 1 (for prompts)\n\nFor friends:\ninvite Ana\nfriends\nremove 1",
     found: (n) => (n === 1 ? "Found 1 repo:" : `Found ${n} repos:`),
-    notOnGitHub: (name) => `✗ ${name}: not found on GitHub`,
+    notOnGitHub: (name) => `✗ ${name}: no GitHub repo with at least ${MIN_STARS} stars`,
     notChecked: (name) => `✗ ${name}: I could not check it now`,
     skipped: (n) => `I only checked the first 10 links; ${n} were left out.`,
     ambiguous: (name) => `Not sure which "${name}" the post means:`,
-    guess: "Guesses, the post gives no name:",
+    guess: (name) => `Guesses, I found no exact "${name}":`,
     reply: (l) => `Reply: install ${l} · chat ${l} · details ${l}`,
     replyGuess: (l) => `For guesses: details ${l} · confirm ${l}`,
     skill: "skill",
@@ -173,7 +172,6 @@ export const texts: Record<Lang, Texts> = {
     risks: {
       archived: "archived repo",
       stale: "not updated for over a year",
-      few_stars: "under 50 stars",
       scripts: "contains executable scripts",
       hooks: "contains hooks or skills that can run commands on their own",
       suspicious_text: "suspicious instructions in a skill",
@@ -184,7 +182,7 @@ export const texts: Record<Lang, Texts> = {
     nothingFound: "I found no repos in the caption. Send me the name or GitHub link if you have it.",
     commentKeyword: (w) => `The creator didn't put the repo in the caption. Comment "${w}" on the post, then paste the link you get here.`,
     needsAi: "The caption has no GitHub links, and searching by name needs GEMINI_API_KEY in .env.",
-    onlyGitHub: "I can only use GitHub links and public Google Docs. Open the link and send me the repo from there, if it has one.",
+    onlyGitHub: "I can only use GitHub links and public Google Docs or Notion pages. Open the link and send me the repo from there, if it has one.",
     docPrivate: "The document isn't public or is empty, so I couldn't read it.",
     promptFound: "The document has no GitHub repos. If it's a prompt, I can save it as a skill:",
     promptSuspicious: "contains suspicious instructions",
@@ -211,8 +209,8 @@ export const texts: Record<Lang, Texts> = {
       expired: (s) => `Your computer didn't pick up ${s} within 10 minutes, so I cancelled the install.`,
       unknown: (s) => `I don't know whether ${s} was installed, the connection was lost. Check the computer.`,
     },
-    helpFriend: "Share a reel or post with me, or paste a GitHub or Google Docs link.\n\nCommands:\ninstall 1\nconnect (to install directly on your computer)\ndisconnect\ndetails 1\nconfirm 1a (for guesses)\ndelete my data",
-    welcome: `Welcome! Share a reel about tools and I'll send you the GitHub repos behind it.\n\nGood to know:\n- Whoever runs this bot can read this conversation.\n- I keep your account ID, the name on your invite, your latest list (24 hours) and how many posts you sent today.\n- Captions without GitHub links may go to Google Gemini.\n- Send "delete my data" to erase everything and leave.\n\n${PRIVACY}\n\nFor commands, send: help`,
+    helpFriend: "Share a reel or post with me, or paste a GitHub, Google Docs or Notion link. You can also just send me the name of a skill and I'll look for it.\n\nCommands:\ninstall 1\nconnect (to install directly on your computer)\ndisconnect\ndetails 1\nconfirm 1a (for guesses)\ndelete my data",
+    welcome: `Welcome! Share a reel about tools and I'll send you the GitHub repos behind it.\n\nGood to know:\n- Whoever runs this bot can read this conversation.\n- I keep your account ID, the name on your invite, your latest list (24 hours) and how many posts you sent today.\n- Captions without GitHub links and your messages may go to Google Gemini, and the names searched for go to GitHub and skills.sh.\n- Send "delete my data" to erase everything and leave.\n\n${PRIVACY}\n\nFor commands, send: help`,
     limit: "That's all for today, the post limit is reached. It resets at midnight.",
     forgotten: "I deleted everything I kept about you and won't answer any more. The conversation stays in Instagram; you can delete it there. To come back you need a new invite.",
     invited: (n, c) => `Code for ${n}: ${c}\n\nThey have to send it to me in a DM within 24 hours. It works once.`,
@@ -280,7 +278,7 @@ export function shorten(text: string, max: number): string {
 
 function describe(label: string, repo: RepoInfo, lang: Lang, now: Date): string {
   const t = texts[lang];
-  const kind = repo.skills.length === 0 ? t.repo : repo.skills.length === 1 ? t.skill : t.skills(repo.skills.length);
+  const kind = repo.skills.length === 0 ? t.repo : repo.skills.length === 1 ? (repo.fullName.endsWith(`/${repo.skills[0]!.name}`) ? t.skill : `${t.skill} ${repo.skills[0]!.name}`) : t.skills(repo.skills.length);
   const stars = repo.stars < 1000 ? `${repo.stars}` : `${(repo.stars / 1000).toFixed(1)}k`;
   const lines = [`${label}. ${repo.fullName} · ${kind} · ${stars}★ · ${t.updated} ${ago(repo.pushedAt, lang, now)}`];
   if (repo.description) lines.push(shorten(repo.description, 140));
@@ -300,7 +298,7 @@ export function formatList(candidates: Candidate[], lang: Lang, now: Date, frien
       blocks.push((c.status === "failed" ? t.notChecked : t.notOnGitHub)(shorten(c.name, 80)));
       continue;
     }
-    if (c.status !== "verified") blocks.push(c.status === "suggested" ? t.guess : t.ambiguous(shorten(c.name, 80)));
+    if (c.status !== "verified") blocks.push((c.status === "suggested" ? t.guess : t.ambiguous)(shorten(c.name, 80)));
     const count = c.status === "verified" ? 1 : c.options.length;
     for (const entry of entries.slice(next, next + count)) blocks.push(describe(entry.label, entry.repo, lang, now));
     next += count;

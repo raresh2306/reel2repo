@@ -3,7 +3,7 @@ import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { Friend, InboundMessage, ListEntry, Prompt } from "./types.ts";
 
-export type Chat = { list: { sentAt: number; entries: ListEntry[]; prompts?: Prompt[] } | null; awaitingText: boolean };
+export type Chat = { list: { sentAt: number; entries: ListEntry[]; prompts?: Prompt[] } | null };
 
 export type State = {
   senderId: string | null;
@@ -31,9 +31,9 @@ export const seenKey = (id: string) => createHash("sha256").update(id).digest("h
 const empty = (): State => ({ senderId: null, seenIds: [], queue: [], inFlight: null, chats: {}, friends: [], nextFriend: 1, invites: [], usage: { day: "", count: 0 }, strangers: { day: "", count: 0, told: [] }, codes: [], jobs: [] });
 
 /** Files written before friends existed had one list and raw message ids. */
-function upgrade({ list = null, awaitingText = false, ...state }: any): State {
+function upgrade({ list = null, awaitingText: _, ...state }: any): State {
   if (state.chats) return { ...empty(), ...state };
-  const chats = state.senderId ? { [state.senderId]: { list, awaitingText } } : {};
+  const chats = state.senderId ? { [state.senderId]: { list } } : {};
   return { ...empty(), ...state, chats, seenIds: (state.seenIds ?? []).map(seenKey) };
 }
 

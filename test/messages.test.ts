@@ -26,7 +26,7 @@ test("lista arată riscuri, negăsite și presupuneri", () => {
   const out = formatList([found(repo("owner/skill-a", { risks: ["scripts"] })), missing, options("suggested")], "ro", now);
   assert.match(out, /1\. owner\/skill-a · skill/);
   assert.match(out, /⚠/);
-  assert.match(out, /Ghost Tool.*negăsit pe GitHub/);
+  assert.match(out, /Ghost Tool.*niciun repo pe GitHub cu minimum 250 de stele/);
   assert.match(out, /presupunere/i);
   assert.match(out, /confirm 2a/);
   assert.doesNotMatch(out, /\bsigur\b/i);

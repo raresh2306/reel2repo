@@ -1,5 +1,5 @@
 import { copyCommand } from "./actions.ts";
-import { looksLikeCommand, parseCommand } from "./commands.ts";
+import { looksLikeCommand, parseCommand, searchedName } from "./commands.ts";
 import type { Connect, PcResult } from "./connect.ts";
 import { findLinks, type Doc } from "./docs.ts";
 import { commentKeyword, findGitHubRepos, hasOtherLink } from "./links.ts";
@@ -22,6 +22,8 @@ export type BotDeps = {
   /** Null when no AI key is configured. */
   analyzeText: ((text: string) => Promise<Extraction>) | null;
   resolve: (items: ExtractedItem[]) => Promise<Candidate[]>;
+  /** Skills and repos with exactly this name. */
+  find: (name: string) => Promise<Candidate[]>;
   suggest: (query: string) => Promise<Candidate | null>;
   install: (repo: RepoInfo, skill: SkillRef) => Promise<"installed" | "exists">;
   readDoc: (url: string) => Promise<Doc | "private" | null>;
@@ -33,13 +35,16 @@ export type BotDeps = {
 };
 
 const MAX_LINKS = 10;
+/** Longer texts are sentences, so the AI looks for names in them first. */
+const MAX_NAME = 60;
+const MAX_NAMES = 3;
 const MAX_FRIENDS = 10;
 const MAX_WAITING = 5;
 const POSTS_PER_FRIEND = 15;
 const POSTS_ALL_FRIENDS = 40;
 const REPLIES_TO_STRANGERS = 100;
 const DAY = 24 * 3_600_000;
-const NEW_CHAT: Chat = { list: null, awaitingText: false };
+const NEW_CHAT: Chat = { list: null };
 const dayOf = (date: Date) => `${date.getFullYear()}-${date.getMonth() + 1}-${date.getDate()}`;
 
 /** Removes everything kept about a friend. */
@@ -230,13 +235,14 @@ export class Bot {
     const command = share ? null : parseCommand(text);
     if (command) return friend ? this.#friendCommand(message, command) : this.#command(message, command);
     const isDocument = !share && hasOtherLink(text);
-    const isPost = share || findGitHubRepos(text).length > 0
-      || (text !== "" && !looksLikeCommand(text) && state.chats[fromId]?.awaitingText);
-    if (!isDocument && !isPost) return void (await send(fromId, friend ? t.helpFriend : t.help));
+    const isPost = share || findGitHubRepos(text).length > 0;
+    const name = isDocument || isPost || looksLikeCommand(text) ? "" : searchedName(text);
+    if (!isDocument && !isPost && !name) return void (await send(fromId, friend ? t.helpFriend : t.help));
 
     // A post without a caption costs nothing, so it doesn't count.
     if (friend && share?.caption !== null && !(await this.#allow(fromId))) return;
     if (isDocument) return this.#document(fromId, text, friend);
+    if (name) return this.#search(fromId, name, friend);
     return this.#analyze(fromId, share ? share.caption : text, friend);
   }
 
@@ -259,14 +265,41 @@ export class Bot {
     const unique = [...new Map(docs.map((doc) => [doc.url, doc])).values()];
     const prompts = unique.map(({ name, title, url, text }, i): Prompt => ({ label: `${i + 1}`, name, title, url, text }));
     const sentAt = await send(to, formatPrompts(prompts, lang, friend !== null));
-    await this.#setChat(to, { list: friend ? null : { sentAt, entries: [], prompts }, awaitingText: false });
+    await this.#setChat(to, { list: friend ? null : { sentAt, entries: [], prompts } });
+  }
+
+  /** A message with the name of a skill or repo, or a sentence that mentions one. */
+  async #search(to: string, text: string, friend: Friend | null): Promise<void> {
+    const { send, lang, now, analyzeText, resolve, find, suggest } = this.#deps;
+    const [, owner, repo] = text.match(/^([a-z\d][a-z\d-]{0,38})\/([\w.-]+)$/i) ?? [];
+    let query = text;
+    let candidates: Candidate[] = [];
+    if (owner && repo) candidates = await resolve([{ name: repo, owner, confidence: "high", evidence: "" }]);
+    else if (text.length <= MAX_NAME) candidates = await find(text);
+
+    if (!candidates.length && analyzeText) {
+      const { items, searchQuery } = await analyzeText(text);
+      // Ordinary conversation. The last list stays usable.
+      if (!items.length && !searchQuery) return void (await send(to, friend ? texts[lang].helpFriend : texts[lang].help));
+      query = items[0]?.name ?? searchQuery!;
+      for (const item of items.slice(0, MAX_NAMES)) {
+        if (item.owner) candidates.push(...(await resolve([{ ...item, evidence: "" }])));
+        else if (item.name !== text) candidates.push(...(await find(item.name)));
+      }
+    }
+    if (!candidates.length) candidates = [(await suggest(query)) ?? { status: "not_found", name: query, evidence: "" }];
+
+    const entries = toEntries(candidates);
+    await this.#setChat(to, { list: null });
+    const sentAt = await send(to, formatList(candidates, lang, now(), friend !== null));
+    if (entries.length) await this.#setChat(to, { list: { sentAt, entries } });
   }
 
   async #analyze(to: string, caption: string | null, friend: Friend | null): Promise<void> {
     const { send, lang, now, analyzeText, resolve, suggest } = this.#deps;
     const t = texts[lang];
     // A new post replaces the old list even when nothing is found, so "install 1" can't hit a repo from an earlier post.
-    await this.#setChat(to, { list: null, awaitingText: true });
+    await this.#setChat(to, { list: null });
     if (!caption) return void (await send(to, t.noCaption));
 
     const keyword = commentKeyword(caption);
@@ -292,7 +325,7 @@ export class Bot {
     const failed = candidates.some((c) => c.status === "failed");
     if (!certain && (keyword || !failed)) blocks.push(keyword ? t.commentKeyword(keyword) : t.nothingFound);
     const sentAt = await send(to, blocks.join("\n\n"));
-    await this.#setChat(to, { list: entries.length ? { sentAt, entries } : null, awaitingText: !certain });
+    await this.#setChat(to, { list: entries.length ? { sentAt, entries } : null });
   }
 
   async pcPaired(friendId: string): Promise<void> {

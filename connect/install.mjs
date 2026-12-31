@@ -17,7 +17,7 @@ const SECRETS = ["IG_ACCESS_TOKEN", "META_APP_SECRET", "WEBHOOK_VERIFY_TOKEN", "
  * then replace a different skill, and it treats special characters as a glob.
  */
 export const SKILL_NAME = /^(?=.{1,64}$)[a-z0-9_]+(?:[._-][a-z0-9_]+)*$/i;
-const REPO = /^[a-z\d][a-z\d-]{0,38}\/(?!\.{1,2}$)[\w.-]{1,100}$/i;
+export const REPO = /^[a-z\d][a-z\d-]{0,38}\/(?!\.{1,2}$)[\w.-]{1,100}$/i;
 const COMMIT = /^[0-9a-f]{40}$/;
 
 /**

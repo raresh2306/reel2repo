@@ -3,7 +3,7 @@ import { installSkill, openChat, savePrompt } from "./actions.ts";
 import { Bot } from "./bot.ts";
 import { loadConfig, removeSecrets } from "./config.ts";
 import { Connect, connectRoutes } from "./connect.ts";
-import { readGoogleDoc } from "./docs.ts";
+import { readDoc } from "./docs.ts";
 import { Extractor } from "./extract.ts";
 import { startFunnel } from "./funnel.ts";
 import { GitHubResolver } from "./github.ts";
@@ -39,9 +39,10 @@ async function main() {
     send: (to, text) => instagram.send(to, text),
     analyzeText: extractor ? (text) => extractor.fromText(text) : null,
     resolve: (items) => github.resolve(items),
+    find: (name) => github.find(name),
     suggest: (query) => github.suggest(query),
     install: (repo, skill) => installSkill(repo, skill, { codex: config.installCodex }),
-    readDoc: (url) => readGoogleDoc(url),
+    readDoc: (url) => readDoc(url),
     save: (prompt) => savePrompt(prompt),
     chat: (entry) => openChat(entry, config.workspaceDir, config.lang),
     connect, connectUrl: () => publicUrl,

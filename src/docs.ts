@@ -1,14 +1,18 @@
 import { lookup } from "node:dns";
-import { get as httpsGet } from "node:https";
+import { request as httpsRequest } from "node:https";
 import { BlockList, isIP, type LookupFunction } from "node:net";
 import { findGitHubRepos } from "./links.ts";
+import { isNotionContent, isNotionPage, readNotionPage } from "./notion.ts";
 
 /** `links` holds the GitHub repos found in the document, one per line. */
 export type Doc = { title: string; name: string; url: string; text: string; links: string };
-export type Get = (url: URL) => Promise<{ status: number; location: string | null; body: string }>;
+/** With `json`, it is sent as a POST request. */
+export type Get = (url: URL, json?: object) => Promise<{ status: number; location: string | null; body: string }>;
 
 const MAX_HOPS = 6;
 const MAX_BYTES = 200_000;
+/** Notion describes every block of a page, so its answers are much longer than the text. */
+const MAX_NOTION_BYTES = 3_000_000;
 const DOC_PATH = /^\/document\/(?:u\/\d+\/)?d\/([\w-]{20,})/;
 
 const blocked = new BlockList();
@@ -35,11 +39,14 @@ const publicLookup: LookupFunction = (host, options, done) => {
   });
 };
 
-/** Follows no redirects. The body is read only from Google's document storage. */
-const fetchPage: Get = (url) => new Promise((resolve, reject) => {
-  const request = httpsGet(url, { lookup: publicLookup, headers: { "User-Agent": "reel2repo" }, signal: AbortSignal.timeout(15_000) }, (res) => {
+/** Follows no redirects. The body is read only from Google's document storage and Notion. */
+const fetchPage: Get = (url, json) => new Promise((resolve, reject) => {
+  const notion = isNotionContent(url);
+  const max = notion ? MAX_NOTION_BYTES : MAX_BYTES;
+  const headers = { "User-Agent": "reel2repo", ...(json ? { "Content-Type": "application/json" } : {}) };
+  const request = httpsRequest(url, { method: json ? "POST" : "GET", lookup: publicLookup, headers, signal: AbortSignal.timeout(15_000) }, (res) => {
     const page = { status: res.statusCode ?? 0, location: res.headers.location ?? null };
-    if (page.status !== 200 || !url.hostname.endsWith(".googleusercontent.com")) {
+    if (page.status !== 200 || !(notion || url.hostname.endsWith(".googleusercontent.com"))) {
       resolve({ ...page, body: "" });
       res.destroy();
       return;
@@ -48,12 +55,13 @@ const fetchPage: Get = (url) => new Promise((resolve, reject) => {
     let size = 0;
     res.on("data", (chunk: Buffer) => {
       chunks.push(chunk);
-      if ((size += chunk.length) > MAX_BYTES) res.destroy(new Error("The document is too large"));
+      if ((size += chunk.length) > max) res.destroy(new Error("The document is too large"));
     });
     res.on("end", () => resolve({ ...page, body: Buffer.concat(chunks).toString("utf8") }));
     res.on("error", reject);
   });
   request.on("error", reject);
+  request.end(json && JSON.stringify(json));
 });
 
 export function findLinks(text: string): string[] {
@@ -71,35 +79,49 @@ function safeUrl(link: string, base?: URL): URL | null {
 const slug = (text: string) => text.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "")
   .replace(/[^a-z0-9]+/g, "-").replace(/^-/, "").slice(0, 50).replace(/-$/, "");
 
-/** Null when the link doesn't lead to a Google document. */
-export async function readGoogleDoc(link: string, get: Get = fetchPage): Promise<Doc | "private" | null> {
+/** Invisible characters could hide instructions from the owner. */
+const clean = (text: string) => text.replace(/\r\n/g, "\n").replace(/[\u200B\u200E\u200F\u202A-\u202E\u2060-\u206F\uFEFF\u{E0000}-\u{E007F}]/gu, "").trim();
+
+function toDoc(title: string, text: string, id: string, url: string, source: string): Doc {
+  return {
+    title, text, url,
+    name: slug(title) || `prompt-${slug(id.slice(0, 8))}`,
+    links: findGitHubRepos(source).map(({ owner, name }) => `github.com/${owner}/${name}`).join("\n"),
+  };
+}
+
+/** Null when the link doesn't lead to a Google document or a Notion page. */
+export async function readDoc(link: string, get: Get = fetchPage): Promise<Doc | "private" | null> {
   let url = safeUrl(link);
   for (let hop = 0; url && hop < MAX_HOPS; hop++) {
     const id = url.hostname === "docs.google.com" && url.pathname.match(DOC_PATH)?.[1];
-    if (id) return readDocument(id, get);
+    if (id) return readGoogleDoc(id, get);
+    if (isNotionPage(url)) return readNotion(url, get);
     const { status, location } = await get(url);
     url = status >= 300 && status < 400 && location ? safeUrl(location, url) : null;
   }
   return null;
 }
 
-async function readDocument(id: string, get: Get): Promise<Doc | "private"> {
+async function readNotion(url: URL, get: Get): Promise<Doc | "private"> {
+  const page = await readNotionPage(url, get);
+  if (page === "private") return page;
+  const title = clean(page.title);
+  const body = clean(page.text).slice(0, MAX_BYTES);
+  if (!body && !page.links.length) return "private";
+  return toDoc(title, `${title}\n\n${body}`, page.id, `https://www.notion.so/${page.id}`, [body, ...page.links].join("\n"));
+}
+
+async function readGoogleDoc(id: string, get: Get): Promise<Doc | "private"> {
   // Plain text keeps a prompt as written. Markdown also shows the addresses behind linked words.
   const [text, markdown] = await Promise.all(["txt", "md"].map(async (format) => {
     const { location } = await get(new URL(`https://docs.google.com/document/d/${id}/export?format=${format}`));
     const file = location ? safeUrl(location) : null;
     if (!file?.hostname.endsWith(".googleusercontent.com")) return null;
     const { status, body } = await get(file);
-    // Invisible characters could hide instructions from the owner.
-    return status === 200 ? body.replace(/\r\n/g, "\n").replace(/[\u200B\u200E\u200F\u202A-\u202E\u2060-\u206F\uFEFF\u{E0000}-\u{E007F}]/gu, "").trim() : null;
+    return status === 200 ? clean(body) : null;
   }));
   if (!text) return "private";
   const title = text.split("\n", 1)[0]!.trim();
-  const repos = findGitHubRepos(`${text}\n${(markdown ?? "").replaceAll("\\", "")}`);
-  return {
-    title, text,
-    name: slug(title) || `prompt-${slug(id.slice(0, 8))}`,
-    url: `https://docs.google.com/document/d/${id}`,
-    links: repos.map(({ owner, name }) => `github.com/${owner}/${name}`).join("\n"),
-  };
+  return toDoc(title, text, id, `https://docs.google.com/document/d/${id}`, `${text}\n${(markdown ?? "").replaceAll("\\", "")}`);
 }

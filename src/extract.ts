@@ -6,6 +6,7 @@ List every software project, repository, plugin, agent skill or named method tha
 Go through the whole text. When the post has a list (arrows, bullets, numbers, emoji), check each entry: an entry that starts with a proper name is an item, even if the name is a single ordinary word or an abbreviation.
 Leave out:
 - entries that only describe a setting, a habit, a tip or how work is divided between AI models
+- names of visual effects, animations, transitions, interface elements, design styles or prompts, even in a numbered list, unless the post says the entry itself is a tool, skill, plugin or repository
 - what the reader needs beforehand or where the tools run, such as Claude, Claude Code, Codex, Cursor, ChatGPT, a paid plan, Node.js or Git
 - the word people are asked to comment, and the author's account
 For each item:
@@ -53,9 +54,11 @@ export function parseExtraction(json: string): Extraction {
   if (!Array.isArray(data?.items)) throw invalid;
   const items = data.items.slice(0, 10).map((item: any): ExtractedItem => {
     if (typeof item?.name !== "string" || !item.name.trim()) throw invalid;
+    // "anthropics/skills" is an owner and a name, also when the model repeats the owner in its own field.
+    const [, owner = item.owner, name = item.name] = item.name.trim().match(/^(?:https?:\/\/)?(?:github\.com\/)?([a-z\d-]{1,39})\/([\w.-]+)$/i) ?? [];
     return {
-      name: cut(item.name, 100),
-      owner: typeof item.owner === "string" && /^[a-z\d-]{1,39}$/i.test(item.owner) ? item.owner : null,
+      name: cut(name, 100),
+      owner: typeof owner === "string" && /^[a-z\d-]{1,39}$/i.test(owner) ? owner : null,
       confidence: item.confidence === "high" ? "high" : "low",
       evidence: typeof item.evidence === "string" ? cut(item.evidence, 300) : "",
     };
@@ -64,22 +67,23 @@ export function parseExtraction(json: string): Extraction {
   return { items, searchQuery: query || null };
 }
 
+/** Pauses before asking again when the AI is overloaded, in ms. */
+const WAITS = [3_000, 10_000, 25_000];
+const overloaded = (error: unknown) => error instanceof Error && [500, 502, 503, 504].includes((error as { status?: number }).status ?? 0);
+
 export class Extractor {
   #ai: Pick<GoogleGenAI, "interactions">;
   #model: string;
+  #waits: number[];
 
-  constructor(ai: Pick<GoogleGenAI, "interactions">, model: string) {
+  constructor(ai: Pick<GoogleGenAI, "interactions">, model: string, waits = WAITS) {
     this.#ai = ai;
     this.#model = model;
+    this.#waits = waits;
   }
 
   async fromText(text: string): Promise<Extraction> {
-    const answer = await this.#ai.interactions.create({
-      model: this.#model,
-      system_instruction: SYSTEM,
-      input: [{ type: "text", text: `Text:\n${text.slice(0, 5000)}` }],
-      response_format: { type: "text", mime_type: "application/json", schema: SCHEMA },
-    }, { timeout: 30_000, maxRetries: 1 });
+    const answer = await this.#ask(text);
     const { items, searchQuery } = parseExtraction(answer.output_text ?? "");
     // The model may add projects it knows. Only what the text really says may reach the list.
     const source = simple(text);
@@ -88,5 +92,22 @@ export class Extractor {
       items: items.filter((item) => written(item.name) && (item.owner || !HOSTS.test(simple(item.name)))).map((item) => (item.owner && !written(item.owner) ? { ...item, owner: null } : item)),
       searchQuery,
     };
+  }
+
+  async #ask(text: string) {
+    for (let attempt = 0; ; attempt++) {
+      try {
+        return await this.#ai.interactions.create({
+          model: this.#model,
+          system_instruction: SYSTEM,
+          input: [{ type: "text", text: `Text:\n${text.slice(0, 5000)}` }],
+          response_format: { type: "text", mime_type: "application/json", schema: SCHEMA },
+        }, { timeout: 30_000, maxRetries: 1 });
+      } catch (error) {
+        const wait = this.#waits[attempt];
+        if (wait === undefined || !overloaded(error)) throw error;
+        await new Promise((resolve) => setTimeout(resolve, wait));
+      }
+    }
   }
 }

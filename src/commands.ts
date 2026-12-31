@@ -22,6 +22,17 @@ export function looksLikeCommand(text: string): boolean {
   return Object.hasOwn(VERBS, verb) || FRIEND_VERBS.includes(verb);
 }
 
+const SMALL_TALK = /^(ms|mersi|merci|multumesc|multam|thanks|thank you|thx|ty|ok|okay|oki|da|nu|yes|no|salut|buna|hey|hello|hi|hei|super|bravo|perfect|gata|cool|nice|noapte buna|buna ziua|lol|haha)( mult| frumos| frate| mersi| so much| bro)?$/;
+const ASKING = /^(?:(?:caut[ăa]|g[ăa]se[șsş]te)(?:-?mi)?|search(?: for)?|find(?: me)?|the|skill(?:-?ul)?|repo(?:-?ul)?)(?:\s*:\s*|\s+)/iu;
+
+/** The name in a message like "caută skillul caveman". Empty when there is nothing to look for. */
+export function searchedName(text: string): string {
+  let name = text.normalize("NFC").trim().replace(/[!?.\s]+$/, "");
+  while (ASKING.test(name)) name = name.replace(ASKING, "");
+  name = name.replace(/^["“”„'«]+|["“”»']+$/g, "").trim();
+  return SMALL_TALK.test(words(name).join(" ")) || !/[\p{L}\d]{2}/u.test(name) ? "" : name;
+}
+
 function parseFriendCommand(text: string): Command | null {
   const plain = words(text).join(" ");
   if (plain === "prieteni" || plain === "friends") return { kind: "friends" };

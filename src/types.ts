@@ -13,7 +13,7 @@ export type InboundMessage = {
 export type ExtractedItem = { name: string; owner: string | null; confidence: "high" | "low"; evidence: string };
 export type Extraction = { items: ExtractedItem[]; searchQuery: string | null };
 
-export type Risk = "archived" | "stale" | "few_stars" | "scripts" | "hooks" | "suspicious_text" | "incomplete_scan";
+export type Risk = "archived" | "stale" | "scripts" | "hooks" | "suspicious_text" | "incomplete_scan";
 export type SkillRef = { name: string; path: string };
 export type RepoInfo = {
   fullName: string;

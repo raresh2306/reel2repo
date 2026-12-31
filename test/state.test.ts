@@ -32,7 +32,7 @@ test("starea veche păstrează asocierea, lista și mesajele deja văzute", asyn
   const list = { sentAt: 5, entries: [] };
   await writeFile(join(d, "state.json"), JSON.stringify({ senderId: "42", seenIds: ["mid1"], queue: [], inFlight: null, list, awaitingText: true }));
   const s = await new StateStore(d).load();
-  assert.deepEqual([s.senderId, s.chats, s.friends], ["42", { 42: { list, awaitingText: true } }, []]);
+  assert.deepEqual([s.senderId, s.chats, s.friends], ["42", { 42: { list } }, []]);
   assert.deepEqual(s.seenIds, [seenKey("mid1")]);
   assert.ok(!("list" in s));
 });

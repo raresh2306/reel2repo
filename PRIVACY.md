@@ -19,8 +19,8 @@ The data is stored on the computer that runs the bot. A computer you connect kee
 
 - **The person who runs the bot** can read your conversation with it in Instagram.
 - **Meta** delivers the messages.
-- **Google Gemini** may receive captions without GitHub links and tool names you send. On Google's free tier they may be used to improve its products.
-- **GitHub** receives the names or keywords that are searched for, and **Google Docs** is contacted when you paste a document link. Neither receives your account ID.
+- **Google Gemini** may receive captions without GitHub links and texts you send. On Google's free tier they may be used to improve its products.
+- **GitHub** and **skills.sh** receive the names or keywords that are searched for, and **Google Docs** or **Notion** is contacted when you paste a link to a document there. None of them receives your account ID.
 
 ## Delete your data
 

@@ -30,7 +30,7 @@
 
 | 1. Share | 2. Check | 3. Reply |
 |---|---|---|
-| Send a reel or post like "5 repos you need" to your bot in a DM. | It finds the repos, checks them on GitHub and points out warning signs. | `install 1` adds the skill, `chat 1` opens a Claude Code chat, `details 1` tells you more. |
+| Send a reel or post like "5 repos you need" to your bot in a DM. | It finds the repos with at least 250 stars, checks them on GitHub and points out warning signs. | `install 1` adds the skill, `chat 1` opens a Claude Code chat, `details 1` tells you more. |
 
 You run it on your own computer with your own Instagram account and keys. It answers only you and the friends you invite; anyone else gets one automatic reply with a link to this repo.
 
@@ -40,7 +40,9 @@ You run it on your own computer with your own Instagram account and keys. It ans
 |---|---|
 | GitHub links | Checked on GitHub and listed |
 | Only tool names | Found with Gemini, then confirmed on GitHub. Needs `GEMINI_API_KEY` |
-| Only "comment LINK" | The bot asks you to comment yourself and paste the link you receive: GitHub or a public Google Docs document |
+| Only "comment LINK" | The bot asks you to comment yourself and paste the link you receive: GitHub, or a public Google Docs document or Notion page |
+
+You can also send just the name of a skill, like `frontend-design` or `find caveman`. The bot looks for it on GitHub and in the [skills.sh](https://skills.sh) catalog, which also covers skills inside bigger repos.
 
 Meta sends the caption, not the video, so repos that are only shown or spoken in a reel can't be found.
 
@@ -76,7 +78,7 @@ The bot then starts at every sign-in without a window, and again within about tw
 | `confirm 1a` | `confirm 1a` | Install from a guess |
 | `chat 1` | `chat 1` | Open a prepared Claude Code chat; you press Enter |
 | `details 1` | `detalii 1` | Link, skills and warning signs |
-| `save 1` | `salvează 1` | Save a prompt from a Google Docs document as a Claude Code skill |
+| `save 1` | `salvează 1` | Save a prompt from a Google Docs document or Notion page as a Claude Code skill |
 | `help` | `ajutor` | |
 
 ## Friends
@@ -120,16 +122,18 @@ Replies are in Romanian by default. Set `BOT_LANG=en` for English.
 - Skills are instructions and code from strangers. The warning signs are simple checks, **not an audit**. Read a skill before you install it.
 - Nothing is installed on your computer without your own command. The bot installs the exact commit it listed and never replaces an existing skill.
 - Saved prompts are text from strangers. They start only when you type their `/name`, and never replace an existing skill.
-- The bot opens links only when you or a friend paste them, over HTTPS and never on your local network. On sites other than Google Docs it only follows redirects.
+- The bot opens links only when you or a friend paste them, over HTTPS and never on your local network. On sites other than Google Docs and Notion it only follows redirects.
 - The `skills` CLI runs with telemetry off, which also turns off its online security lookup.
 - Funnel makes the webhook port public while the bot runs. The bot accepts only messages signed by Meta.
-- With Gemini enabled, captions without GitHub links and your follow-up texts go to Google. On the free tier, Google may use them to improve its products.
+- With Gemini enabled, captions without GitHub links and texts that aren't an exact skill name go to Google. On the free tier, Google may use them to improve its products.
+- The names the bot searches for go to GitHub and skills.sh.
 - Messages waiting to be handled and each person's latest list are stored unencrypted in `data/`. Lists are deleted after 24 hours.
 
 ## Limits
 
 - The bot answers only while it runs. Meta retries missed messages for some time, but this is not guaranteed.
-- Only GitHub links and public Google Docs are supported: at most 10 repos from one post and 20 skills from one repo.
+- Notion has no official way to read public pages without an account, so that part may stop working if Notion changes its site. Pages inside a page aren't opened.
+- Only GitHub links and public Google Docs and Notion pages are supported: at most 10 repos from one post and 20 skills from one repo.
 - Skills whose names contain spaces or unusual characters are not offered for install.
 - When a caption contains GitHub links, tools mentioned only by name are not looked up.
 

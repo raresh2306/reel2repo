@@ -31,6 +31,7 @@ beforeEach(async () => {
     send: async (to, text) => { sent.push([to, text]); return (clock += 1000); },
     analyzeText: async () => ({ items: [], searchQuery: "idea" }),
     resolve: async (items) => items.map((i) => found(repo(`${i.owner}/${i.name}`, { risks: ["scripts"] }))),
+    find: async (q) => [found(repo(`f/${q}`))],
     suggest: async (q) => ({ status: "suggested", name: q, evidence: "", options: [repo("g/guess")] }),
     install: async () => { actions.push("install"); return "installed"; },
     readDoc: async () => ({ title: "Factory", name: "factory", url: "https://docs.google.com/document/d/x", text: "Factory\nPaste", links: "" }),
@@ -277,4 +278,13 @@ test("cel mult 100 de răspunsuri pe zi; restul le primesc altă dată", async (
   clock += 24 * 3_600_000;
   await from("9100", "hi");
   assert.equal(count("9100"), 1);
+});
+test("prietenii pot căuta după nume, în limita zilnică", async () => {
+  await join2(ANA, "Ana");
+  for (let i = 0; i < 15; i++) await from(ANA, "caveman");
+  assert.match(last(ANA), /f\/caveman[\s\S]*instalează 1 · detalii 1/);
+  await from(ANA, "caveman");
+  assert.match(last(ANA), /limita/);
+  assert.deepEqual(actions, []);
+  assert.equal((await store.load()).friends[0]!.count, 15);
 });

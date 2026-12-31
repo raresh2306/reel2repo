@@ -12,7 +12,7 @@ import { found, msg, repo, share, SHA } from "./helpers.ts";
 const LINK = "github.com/owner/skill-a";
 let store: StateStore, deps: BotDeps, bot: Bot, clock: number;
 let sent: string[], installs: string[], chats: string[], analyses: string[], suggestions: string[];
-let extraction: Extraction, candidates: Candidate[];
+let extraction: Extraction, candidates: Candidate[], searches: string[], known: Record<string, Candidate[]>;
 const last = () => sent.at(-1) ?? "";
 const say = async (m: InboundMessage) => { clock += 1000; await bot.receive([{ ...m, createdAt: clock }]); await bot.drain(); };
 
@@ -21,7 +21,7 @@ beforeEach(async () => {
   saved = []; doc = { title: "Skill Factory", name: "skill-factory", url: "https://docs.google.com/document/d/x", text: "Skill Factory\nPaste this", links: "" };
   store = new StateStore(await mkdtemp(join(tmpdir(), "r2r-")));
   await store.update((s) => { s.senderId = "42"; });
-  sent = []; installs = []; chats = []; analyses = []; suggestions = []; clock = Date.parse("2026-12-30");
+  sent = []; installs = []; chats = []; analyses = []; suggestions = []; searches = []; known = {}; clock = Date.parse("2026-12-30");
   extraction = { items: [], searchQuery: null };
   candidates = [found()];
   deps = {
@@ -29,6 +29,7 @@ beforeEach(async () => {
     send: async (_to, text) => { sent.push(text); return (clock += 1000); },
     analyzeText: async (text) => { analyses.push(text); return extraction; },
     resolve: async () => candidates,
+    find: async (q) => { searches.push(q); return known[q] ?? []; },
     suggest: async (q) => { suggestions.push(q); return { status: "suggested", name: q, evidence: "", options: [repo("g/guess")] }; },
     install: async (r, s) => { installs.push(`${r.fullName}@${r.sha}#${s.name}`); return "installed"; },
     readDoc: async (url) => (url.includes("private") ? "private" : url.includes("doc") ? doc : null),
@@ -84,7 +85,7 @@ test("negăsit: anulează lista veche", async () => {
   await say(share(LINK));
   candidates = [{ status: "not_found", name: "x/y", evidence: "" }];
   await say(share("github.com/x/y"));
-  assert.match(last(), /x\/y.*negăsit/);
+  assert.match(last(), /x\/y.*niciun repo/);
   await say(msg("instalează 1"));
   assert.equal(installs.length, 0);
 });
@@ -148,7 +149,7 @@ test("text obișnuit: ajutor, fără AI", async () => {
   assert.equal(analyses.length, 0);
   assert.match(last(), /instalează 1/);
 });
-test("alt link decât GitHub", async () => { await say(msg("https://notion.so/x")); assert.match(last(), /linkuri GitHub și documente Google Docs/); });
+test("alt link decât GitHub", async () => { await say(msg("https://example.com/x")); assert.match(last(), /linkuri GitHub și pagini publice din Google Docs sau Notion/); });
 test("eroare de serviciu: mesaj simplu, coada continuă", async () => {
   deps.resolve = async () => { throw new Error("secret-stack"); };
   await say(share(LINK));
@@ -259,4 +260,53 @@ test("alt cont: doar o notă în log pe minut, fără date, și un singur răspu
   await say(msg("ajutor"));
   assert.equal(logs.length, 2);
   assert.equal(sent.length, 2);
+});
+test("numele unui skill: îl caută și îl poate instala, fără AI", async () => {
+  known = { "frontend-design": [found(repo("anthropics/skills", { skills: [{ name: "frontend-design", path: "x" }] }))] };
+  for (const text of ["frontend-design", "Caută frontend-design", "caută-mi skillul frontend-design!", "find the skill frontend-design", "skill: frontend-design"]) {
+    await say(msg(text));
+    assert.equal(searches.at(-1), "frontend-design", text);
+    assert.match(last(), /1\. anthropics\/skills · skill frontend-design/);
+  }
+  assert.equal(analyses.length, 0);
+  await say(msg("instalează 1"));
+  assert.match(installs[0]!, /^anthropics\/skills@.*#frontend-design$/);
+});
+test("owner/nume: direct repo-ul", async () => {
+  await say(msg("owner/skill-a"));
+  assert.match(last(), /1\. owner\/skill-a/);
+  assert.equal(searches.length, 0);
+});
+test("propoziție: AI scoate numele, apoi îl caută", async () => {
+  known = { caveman: [found(repo("j/caveman"))] };
+  extraction.items = [{ name: "caveman", owner: null, confidence: "low", evidence: "" }];
+  await say(msg("ai cumva ceva de genul caveman pentru claude"));
+  assert.match(last(), /1\. j\/caveman/);
+});
+test("nume fără potrivire exactă: presupuneri, apoi negăsit", async () => {
+  extraction.items = [{ name: "logo thing", owner: null, confidence: "low", evidence: "" }];
+  await say(msg("logo thing"));
+  assert.deepEqual(suggestions, ["logo thing"]);
+  assert.match(last(), /g\/guess[\s\S]*confirm 1a/);
+  assert.doesNotMatch(last(), /descriere|postare/);
+  deps.suggest = async () => null;
+  await say(msg("logo thing"));
+  assert.match(last(), /logo thing: .*nu am găsit|✗ logo thing/);
+  assert.doesNotMatch(last(), /descriere/);
+  await say(msg("confirm 1a"));
+  assert.equal(installs.length, 0);
+});
+test("fără AI, căutarea după nume tot merge", async () => {
+  deps.analyzeText = null;
+  await say(msg("logo thing"));
+  assert.match(last(), /g\/guess/);
+});
+test("mulțumiri și vorbă: ajutor, lista rămâne", async () => {
+  await say(share(LINK));
+  for (const text of ["mersi", "Mersi!", "ok", "👍", "hi", "mulțumesc mult"]) { await say(msg(text)); assert.match(last(), /Comenzi/, text); }
+  assert.equal(searches.length, 0);
+  await say(msg("și tu ce mai faci"));
+  assert.match(last(), /Comenzi/);
+  await say(msg("instalează 1"));
+  assert.equal(installs.length, 1);
 });
