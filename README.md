@@ -66,7 +66,7 @@ You need Node.js 22.20 or newer, [Git](https://git-scm.com), a separate Instagra
 powershell -ExecutionPolicy Bypass -File scripts/autostart.ps1
 ```
 
-The bot then starts at every sign-in without a window, and again within about two minutes if it stops. Its log is `data/bot.log`. Add `-Remove` to undo this. Keep Tailscale connected; the bot can't answer while the computer sleeps.
+The bot then starts at every sign-in without a window, and again within about two minutes if it stops. Its log is `data/bot.log`, which also shows how long each answer took. Add `-Remove` to undo this. Keep Tailscale connected; the bot can't answer while the computer sleeps.
 
 `chat` also needs the Claude Code CLI. Run `claude` and send it one message first, so it registers its links.
 

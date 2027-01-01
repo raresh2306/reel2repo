@@ -4,6 +4,8 @@ export type InboundMessage = {
   id: string;
   /** Meta's clock, in milliseconds. */
   createdAt: number;
+  /** This computer's clock. Set when the message is queued. */
+  receivedAt?: number;
   fromId: string;
   text: string;
   /** Set when a post or reel was shared. The caption is null when Meta sent none. */

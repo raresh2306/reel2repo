@@ -68,6 +68,7 @@ type Texts = {
   installFailed: (skill: string) => string;
   chatOpened: (repo: string) => string;
   chatMissing: string;
+  working: string;
   failed: string;
   interrupted: (command: string) => string;
   paired: string;
@@ -160,6 +161,7 @@ export const texts: Record<Lang, Texts> = {
     installFailed: (s) => `✗ Instalarea ${s} a eșuat. Detaliile sunt în terminal.`,
     chatOpened: (r) => `Am cerut deschiderea unui chat despre ${r} pe PC. Apasă Enter acolo ca să pornească.`,
     chatMissing: "Claude Code CLI nu e pregătit pe PC. Instalează-l, rulează „claude” și trimite-i un mesaj, apoi încearcă din nou.",
+    working: "Caut, durează puțin…",
     failed: "Nu am putut termina din cauza unei erori. Încearcă din nou puțin mai târziu.",
     interrupted: (c) => `„${c}” a fost întreruptă de o repornire. Nu am reluat-o; verifică pe PC înainte să o trimiți din nou.`,
     paired: "Gata, contul tău e asociat. Răspund doar ție.",
@@ -245,6 +247,7 @@ export const texts: Record<Lang, Texts> = {
     installFailed: (s) => `✗ Installing ${s} failed. Details are in the terminal.`,
     chatOpened: (r) => `I asked the PC to open a chat about ${r}. Press Enter there to start it.`,
     chatMissing: 'Claude Code CLI isn\'t ready on the PC. Install it, run "claude" and send it a message, then try again.',
+    working: "Searching, this takes a moment…",
     failed: "I couldn't finish because of an error. Try again a little later.",
     interrupted: (c) => `"${c}" was interrupted by a restart. I didn't run it again; check the PC before resending it.`,
     paired: "Done, your account is paired. I only answer you.",

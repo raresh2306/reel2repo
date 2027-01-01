@@ -32,7 +32,12 @@ export type BotDeps = {
   /** Friends' computers, and the public address they call. */
   connect?: Connect;
   connectUrl?: () => string | null;
+  /** Milliseconds without an answer before the bot says it is still searching. */
+  slowAfter?: number;
 };
+
+/** The message being handled: who waits for it, and how long each service took. */
+type Current = { fromId: string; spent: Map<string, number>; timer?: NodeJS.Timeout; notice?: Promise<void> };
 
 const MAX_LINKS = 10;
 /** Longer texts are sentences, so the AI looks for names in them first. */
@@ -44,6 +49,7 @@ const POSTS_PER_FRIEND = 15;
 const POSTS_ALL_FRIENDS = 40;
 const REPLIES_TO_STRANGERS = 100;
 const DAY = 24 * 3_600_000;
+const SLOW_AFTER = 6_000;
 const NEW_CHAT: Chat = { list: null };
 const dayOf = (date: Date) => `${date.getFullYear()}-${date.getMonth() + 1}-${date.getDate()}`;
 
@@ -56,17 +62,64 @@ function forget(state: State, id: string): void {
   delete state.chats[id];
 }
 
+const seconds = (ms: number) => `${(Math.max(ms, 0) / 1000).toFixed(1)} s`;
+
 const reason = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
 export class Bot {
-  #deps: BotDeps;
+  #given: BotDeps;
   #draining: Promise<void> | null = null;
   #recovered = false;
   #stopping = false;
   #lastIgnored = -Infinity;
+  #current: Current | null = null;
 
   constructor(deps: BotDeps) {
-    this.#deps = deps;
+    this.#given = deps;
+  }
+
+  /** What the bot was given, with the slow parts timed. */
+  get #deps(): BotDeps {
+    const deps = this.#given;
+    const timed = <A extends unknown[], R>(name: string, call: (...args: A) => Promise<R>) => (...args: A) => this.#time(name, () => call(...args));
+    return {
+      ...deps,
+      analyzeText: deps.analyzeText && timed("Gemini", deps.analyzeText),
+      resolve: timed("GitHub", deps.resolve),
+      find: timed("GitHub", deps.find),
+      suggest: timed("GitHub", deps.suggest),
+      readDoc: timed("links", deps.readDoc),
+      install: timed("install", deps.install),
+      send: async (to, text) => {
+        const current = this.#current;
+        if (to !== current?.fromId) return deps.send(to, text);
+        // The answer is ready. A "still searching" message already on its way arrives first.
+        clearTimeout(current.timer);
+        await current.notice;
+        return this.#time("Instagram", () => deps.send(to, text));
+      },
+    };
+  }
+
+  async #time<R>(name: string, call: () => Promise<R>): Promise<R> {
+    const spent = this.#current?.spent;
+    const start = performance.now();
+    try {
+      return await call();
+    } finally {
+      spent?.set(name, (spent.get(name) ?? 0) + performance.now() - start);
+    }
+  }
+
+  /** Searching can take long when the AI is busy, so the person hears that the message arrived. */
+  #announceWait(friend: boolean): void {
+    const current = this.#current;
+    if (!current) return;
+    const { lang, slowAfter = SLOW_AFTER } = this.#deps;
+    current.timer = setTimeout(() => {
+      current.notice = this.#given.send(current.fromId, texts[lang].working)
+        .then(() => {}, (error) => this.#logError("Could not say that the search takes longer", error, friend));
+    }, slowAfter);
   }
 
   /** Stores new messages from the owner and invited friends. Anyone else gets one automatic reply, and their message is dropped. */
@@ -109,7 +162,7 @@ export class Bot {
           s.friends.push({ id: m.fromId, number: s.nextFriend++, name: invite.name, day: "", count: 0, told: false });
           joined.push(m.fromId);
         } else if (!friend || s.queue.filter((q) => q.fromId === m.fromId).length < MAX_WAITING) {
-          s.queue.push(m);
+          s.queue.push({ ...m, receivedAt: now().getTime() });
         }
         s.seenIds.push(key);
       }
@@ -211,6 +264,12 @@ export class Bot {
         s.inFlight = s.queue.splice(Math.max(owner, 0), 1)[0] ?? null;
       });
       if (!message) return;
+      const current: Current = { fromId: message.fromId, spent: new Map() };
+      this.#current = current;
+      const { createdAt, receivedAt } = message;
+      if (createdAt && receivedAt) current.spent.set("delivery", receivedAt - createdAt);
+      if (receivedAt) current.spent.set("queue", this.#deps.now().getTime() - receivedAt);
+      const start = performance.now();
       try {
         await this.#handle(message);
       } catch (error) {
@@ -218,6 +277,10 @@ export class Bot {
         this.#logError("Could not handle a message", error, friend);
         await send(message.fromId, texts[lang].failed).catch((e) => this.#logError("Could not send the error reply", e, friend));
       }
+      clearTimeout(current.timer);
+      this.#current = null;
+      // Only durations, so the log says nothing about the message.
+      log(`Answered in ${seconds(performance.now() - start)} (${[...current.spent].map(([name, ms]) => `${name} ${seconds(ms)}`).join(", ")}).`);
       await store.update((s) => { s.inFlight = null; });
     }
   }
@@ -241,6 +304,7 @@ export class Bot {
 
     // A post without a caption costs nothing, so it doesn't count.
     if (friend && share?.caption !== null && !(await this.#allow(fromId))) return;
+    this.#announceWait(friend !== null);
     if (isDocument) return this.#document(fromId, text, friend);
     if (name) return this.#search(fromId, name, friend);
     return this.#analyze(fromId, share ? share.caption : text, friend);

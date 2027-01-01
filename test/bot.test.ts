@@ -258,7 +258,7 @@ test("alt cont: doar o notă în log pe minut, fără date, și un singur răspu
   await bot.receive([msg("text privat", { fromId: "99887766" })]);
   assert.equal(logs.length, 2);
   await say(msg("ajutor"));
-  assert.equal(logs.length, 2);
+  assert.equal(logs.filter((l) => !l.startsWith("Answered in")).length, 2);
   assert.equal(sent.length, 2);
 });
 test("numele unui skill: îl caută și îl poate instala, fără AI", async () => {
